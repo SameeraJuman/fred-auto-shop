@@ -28,7 +28,9 @@
 
         <section>
           <h2 class="mb-2 font-display text-base font-semibold">Google data we use</h2>
-          <p class="mb-2">The app uses the Google Calendar API with the <code class="rounded bg-black/5 px-1 py-0.5 text-xs">calendar.events</code> scope. We use it only to create, update and delete appointment events on the shop's own Google Calendar, so staff get reminders about upcoming appointments.</p>
+          <p class="mb-2">The app uses the Google Calendar API with the <code class="rounded bg-black/5 px-1 py-0.5 text-xs">calendar.events</code> and <code class="rounded bg-black/5 px-1 py-0.5 text-xs">calendar.acls</code> scopes.</p>
+          <p class="mb-2">We use <code class="rounded bg-black/5 px-1 py-0.5 text-xs">calendar.events</code> only to create, update and delete appointment events on the shop's own Google Calendar, so staff get reminders about upcoming appointments.</p>
+          <p class="mb-2">We use <code class="rounded bg-black/5 px-1 py-0.5 text-xs">calendar.acls</code> only to share the shop's calendar with the shop's own staff accounts (so they can view appointments) and to remove that access when someone leaves. It never changes sharing for anyone else.</p>
           <p>The app does not read any other calendars, and it does not access email or contacts.</p>
         </section>
 
