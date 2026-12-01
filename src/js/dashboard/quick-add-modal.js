@@ -11,6 +11,7 @@
 import { supabase } from "../lib/supabase.js";
 import { confirmDialog } from "../shared/confirm-dialog.js";
 import { showToast } from "../shared/toast.js";
+import { syncAppointment } from "../appointments/calendar-sync.js";
 
 // same rule as the customers.phone_number check in the database
 const PHONE_PATTERN = /^[0-9+ -]{7,20}$/;
@@ -356,8 +357,10 @@ async function save(e) {
     button.disabled = true;
     button.textContent = "Saving...";
 
-    const table = type === "customer" ? "customers" : "appointments";
-    const { error } = await supabase.from(table).insert(record);
+    // appointments come back with their id so the google calendar event can be created
+    const { data, error } = type === "customer"
+        ? await supabase.from("customers").insert(record)
+        : await supabase.from("appointments").insert(record).select("appointment_id").single();
 
     isSaving = false;
     button.disabled = false;
@@ -372,6 +375,8 @@ async function save(e) {
     const savedType = type;
     hide();
     showToast(TYPES[savedType].done, savedType === "customer" ? record.full_name : record.service_requested);
+    // a failed sync keeps the appointment and shows a warning; the appointments page offers a retry
+    if (savedType === "appointment") await syncAppointment(data.appointment_id, "create");
     options.onCreated(savedType);
 }
 
