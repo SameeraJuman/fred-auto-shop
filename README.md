@@ -2,6 +2,8 @@
 
 A web app for running Fred's Auto Electrical, an auto electrical repair shop. Staff use it to register customers and their vehicles, track repair jobs from drop-off to delivery, record parts used and payments, and book customer appointments with reminders. Admins also get reports, parts restock alerts and staff account management.
 
+**Live site:** https://fred-auto-shop.netlify.app
+
 ## Features
 
 - **Jobs:** register a job for a customer's vehicle, move it through its statuses (not started, in progress, awaiting parts, overdue, ready for pickup, delivered), attach before/after photos, record parts used, and capture the receipt and amount paid at delivery.
@@ -142,6 +144,8 @@ These are set as Supabase Edge Function secrets (Project settings → Edge Funct
 | `SITE_URL` | the site's address. The function accepts browser calls from this and from `http://localhost:5173`, so update it to the Netlify URL when deploying |
 
 `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` are provided to Edge Functions by Supabase automatically.
+
+The OAuth consent screen of the shop's Google Cloud project uses the app's public privacy policy: https://fred-auto-shop.netlify.app/pages/privacy.html (the page is `pages/privacy.html`).
 
 ### Database columns
 
