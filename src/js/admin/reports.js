@@ -5,6 +5,9 @@
 import { supabase } from "../lib/supabase.js";
 import { initPage } from "../shared/page.js";
 import { showToast } from "../shared/toast.js";
+// missed appointments are rescheduled with the appointments page's own box, which books a new
+// appointment (and its google calendar event) and leaves the missed row in the report
+import { initAppointmentModals, openRescheduleAppointment } from "../appointments/appointment-modals.js";
 
 const BUCKET = "job-photos";
 
@@ -27,10 +30,8 @@ let anchor = new Date(); // any day inside the period being shown
 let me = null;           // the signed in admin's profile
 let sales = [];          // sales in the current period, kept for the csv export
 let loadCount = 0;       // stops an older, slower load from overwriting a newer one
-let missedRows = [];     // missed appointments on screen, so the reschedule modal can find them
+let missedRows = [];     // missed appointments on screen, so the reschedule box can find them
 let rebooked = new Map(); // missed appointment id -> date of the upcoming appointment booked for it
-let rescheduling = null; // the missed appointment the modal is open for
-let lastFocused = null;
 
 const $ = (id) => document.getElementById(id);
 
@@ -164,7 +165,8 @@ async function loadReport(range, prev) {
             .lt("created_at", to),
         supabase
             .from("appointments")
-            .select("appointment_id, customer_id, vehicle_id, contact_number, service_requested, appointment_datetime, customers(customer_id, full_name), vehicles(make, model, year)")
+            // the reschedule box also needs the status, the reminder and the plate
+            .select("appointment_id, customer_id, vehicle_id, contact_number, service_requested, appointment_datetime, status, reminder_lead_minutes, reminder_enabled, customers(customer_id, full_name), vehicles(make, model, year, plate_number)")
             .eq("status", "missed")
             .gte("appointment_datetime", from)
             .lt("appointment_datetime", to)
@@ -645,121 +647,25 @@ function printReport() {
     window.print();
 }
 
-// ---------- reschedule modal ----------
+// ---------- reschedule ----------
 
-// value for a datetime-local input, in local time, e.g. 2026-11-21T10:00
-function toLocalInput(date) {
-    return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-}
-
-// tomorrow at 9:00 am, a sensible starting point for a new booking
-function defaultSlot() {
-    const d = new Date();
-    d.setDate(d.getDate() + 1);
-    d.setHours(9, 0, 0, 0);
-    return d;
-}
-
-function showModalMessage(text) {
-    $("rs-message").textContent = text;
-    $("rs-message").classList.toggle("hidden", !text);
-}
-
-function openReschedule(id) {
-    rescheduling = missedRows.find((a) => a.appointment_id === id);
-    if (!rescheduling) return;
-    lastFocused = document.activeElement;
-
-    $("rs-customer").textContent = rescheduling.customers?.full_name ?? "Unknown customer";
-    $("rs-vehicle").textContent = vehicleName(rescheduling.vehicles);
-    $("rs-missed").textContent = `Missed: ${formatDateTime(rescheduling.appointment_datetime)}`;
-    $("rs-when").min = toLocalInput(new Date());
-    $("rs-when").value = toLocalInput(defaultSlot());
-    $("rs-service").value = rescheduling.service_requested;
-    $("rs-phone").value = rescheduling.contact_number;
-    showModalMessage("");
-    $("rs-save").disabled = false;
-
-    $("reschedule-modal").classList.remove("hidden");
-    document.body.classList.add("overflow-hidden");
-    // next frame so the fade-in transition actually runs
-    requestAnimationFrame(() => {
-        $("reschedule-modal").querySelector("[data-modal-backdrop]").classList.replace("opacity-0", "opacity-100");
-        $("reschedule-box").classList.remove("opacity-0", "scale-95");
-    });
-    $("rs-when").focus();
-}
-
-// force skips the "still saving" check, for closing right after a save
-function closeReschedule(force = false) {
-    if (!rescheduling || (!force && $("rs-save").disabled)) return;
-
-    $("reschedule-modal").querySelector("[data-modal-backdrop]").classList.replace("opacity-100", "opacity-0");
-    $("reschedule-box").classList.add("opacity-0", "scale-95");
-    document.body.classList.remove("overflow-hidden");
-    rescheduling = null;
-    setTimeout(() => {
-        if (!rescheduling) $("reschedule-modal").classList.add("hidden");
-    }, 200);
-    lastFocused?.focus?.();
-}
-
-// the missed row stays as it is (so the report still counts it) and a new scheduled one is added
-async function saveReschedule(event) {
-    event.preventDefault();
-    const when = new Date($("rs-when").value);
-    const service = $("rs-service").value.trim();
-    const phone = $("rs-phone").value.trim();
-
-    if (Number.isNaN(when.getTime()) || when <= new Date()) {
-        showModalMessage("Pick a date and time in the future.");
-        return;
-    }
-    if (!service) {
-        showModalMessage("Enter the service requested.");
-        return;
-    }
-
-    $("rs-save").disabled = true;
-    showModalMessage("");
-
-    const { error } = await supabase.from("appointments").insert({
-        customer_id: rescheduling.customer_id,
-        vehicle_id: rescheduling.vehicle_id,
-        contact_number: phone,
-        service_requested: service,
-        appointment_datetime: when.toISOString(),
-        created_by: me.profile_id,
+// the shared appointment box books the new appointment and syncs it to google calendar,
+// then the report reloads and the row shows "rebooked"
+function setupReschedule() {
+    initAppointmentModals({
+        userId: me.profile_id,
+        // the overlap warning needs upcoming appointments, which this page doesn't load
+        getAppointments: () => [],
+        onSaved: () => refresh(),
     });
 
-    if (error) {
-        console.error("Could not book the appointment:", error);
-        $("rs-save").disabled = false;
-        // 23514 is a check constraint, here the phone number format
-        showModalMessage(error.code === "23514" ? "That contact number doesn't look right." : "Couldn't book the appointment. Check your connection and try again.");
-        return;
-    }
-
-    const name = rescheduling.customers?.full_name ?? "";
-    closeReschedule(true);
-    showToast("Appointment booked", `${name} · ${formatDateTime(when)}`);
-    refresh();
-}
-
-function setupRescheduleModal() {
     // one listener on the table body for every reschedule button
     $("missed-body").addEventListener("click", (event) => {
         const btn = event.target.closest("[data-reschedule]");
-        if (btn) openReschedule(btn.dataset.reschedule);
+        if (!btn) return;
+        const missed = missedRows.find((a) => a.appointment_id === btn.dataset.reschedule);
+        if (missed) openRescheduleAppointment(missed);
     });
-
-    $("reschedule-modal").addEventListener("click", (event) => {
-        if (event.target.closest("[data-modal-close], [data-modal-backdrop]")) closeReschedule();
-    });
-    document.addEventListener("keydown", (event) => {
-        if (event.key === "Escape" && rescheduling) closeReschedule();
-    });
-    $("reschedule-form").addEventListener("submit", saveReschedule);
 }
 
 // ---------- export menu ----------
@@ -825,7 +731,7 @@ async function main() {
         btn.addEventListener("click", () => setSalesView(btn.dataset.view)),
     );
     setSalesView(salesView);
-    setupRescheduleModal();
+    setupReschedule();
 
     await refresh();
 }
