@@ -72,7 +72,8 @@ Other scripts: `npm run build` builds into `dist/`, and `npm run preview` serves
 ├── supabase/
 │   ├── config.toml            local supabase and edge function settings
 │   └── functions/             edge functions (invite-employee, complete-activation,
-│                              manage-staff, calendar-sync)
+│                              manage-staff, calendar-sync, calendar-access),
+│                              plus _shared/google.ts used by both calendar functions
 ├── database/                  full schema script, add-on migration scripts and sample data
 ├── design/                    page prototypes and screenshots
 ├── vite.config.js             lists every page as a build input
@@ -110,6 +111,24 @@ Rescheduling a missed appointment books a new appointment with its own event. Th
 
 **Repeated calls are safe.** Each event id is made from the appointment's id, so a double click or a retry can't create a second event. Deleting an event that's already gone counts as success.
 
+### Sharing the calendar with staff
+
+Staff see the shop calendar in their own Google Calendar as a **reader**: they can see event details but can't edit events in Google, because the app is the source of truth. The `calendar-access` Edge Function handles this, and only active admins can call it.
+
+| On the staff page | On the shop calendar |
+| --- | --- |
+| Invite a staff member | shared with their email as reader (Google emails them a notice) |
+| Deactivate an account | their access is removed |
+| Reactivate an account | shared again |
+| **Sync calendar access** button | every active account is shared with, every deactivated one is removed |
+
+- The function looks up the email in `profiles` itself; the browser only sends the profile id.
+- Sharing only adds a reader rule when the person has no rule yet. Someone who already has reader or writer access keeps it (an admin's own account may have been added as a writer on purpose).
+- Removing access deletes a reader or writer rule. The calendar **owner** (the shop account) is never changed or removed.
+- The invite or deactivation is always saved first. If Google refuses, the page shows an amber warning and the admin can try again with **Sync calendar access**, which is safe to run as often as needed. Sync doesn't re-send the notice email to people who already have access.
+
+**Staff need a Google account** (for example Gmail) on the email they were invited with to open the shared calendar. If an email isn't a Google account, sync lists that person as failed.
+
 ### Secrets
 
 These are set as Supabase Edge Function secrets (Project settings → Edge Functions → Secrets, or `supabase secrets set NAME=...`). They are never in the frontend, `.env` or git.
@@ -118,7 +137,7 @@ These are set as Supabase Edge Function secrets (Project settings → Edge Funct
 | --- | --- |
 | `GOOGLE_CLIENT_ID` | OAuth client id of the shop's Google Cloud project |
 | `GOOGLE_CLIENT_SECRET` | OAuth client secret for that client |
-| `GOOGLE_REFRESH_TOKEN` | refresh token for the shop's Google account, with the `https://www.googleapis.com/auth/calendar.events` scope |
+| `GOOGLE_REFRESH_TOKEN` | refresh token for the shop's Google account, with the `https://www.googleapis.com/auth/calendar.events` scope (appointment events) and the `https://www.googleapis.com/auth/calendar.acls` scope (sharing the calendar with staff) |
 | `GOOGLE_CALENDAR_ID` | id of the shared shop calendar |
 | `SITE_URL` | the site's address. The function accepts browser calls from this and from `http://localhost:5173`, so update it to the Netlify URL when deploying |
 
@@ -131,10 +150,13 @@ On `appointments` (added by `database/add_google_calendar_sync.sql`):
 - `google_event_id`: the matching Google event, used to update or delete it.
 - `sync_status` (`pending`, `synced` or `failed`): whether Google has the latest version. The "not synced" warning is based on this.
 
-### Deploying the function
+### Deploying the functions
 
 ```bash
-supabase functions deploy calendar-sync
+supabase functions deploy calendar-sync --no-verify-jwt
+supabase functions deploy calendar-access --no-verify-jwt
 ```
 
-If Google stops accepting the refresh token (for example, the shop account's password was changed or access was removed), syncs fail with a message saying the Google sign-in has expired. Create a new refresh token for the shop account and update `GOOGLE_REFRESH_TOKEN`.
+Both check the caller's sign-in themselves. Both import `supabase/functions/_shared/google.ts`, so redeploy both after changing it.
+
+If Google stops accepting the refresh token (for example, the shop account's password was changed or access was removed), syncs fail with a message saying the Google sign-in has expired. Create a new refresh token for the shop account and update `GOOGLE_REFRESH_TOKEN`. If the token is missing the `calendar.acls` scope, sharing fails with a message asking to reconnect with calendar sharing allowed.
