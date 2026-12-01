@@ -48,8 +48,8 @@ export const isOpenStatus = (status) => OPEN_STATUSES.includes(status);
 // "0" is a real lead time (popup when the appointment starts), not "no reminder";
 // short is what cards and the drawer show when the full label is too long
 export const REMINDER_OPTIONS = [
-    { value: "0", label: "At start of appointment", short: "At start" },
     { value: "off", label: "Off" },
+    { value: "0", label: "At start of appointment", short: "At start" },
     { value: "15", label: "15 min before" },
     { value: "30", label: "30 min before" },
     { value: "60", label: "1 hr before" },
