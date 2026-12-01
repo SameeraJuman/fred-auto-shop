@@ -2,14 +2,15 @@
 // shows the appointment and its customer and vehicle, with edit, reschedule and status actions
 // usage:
 //   import { initAppointmentDrawer, openAppointmentDrawer } from "./appointment-drawer.js";
-//   initAppointmentDrawer({ onStatus, onEdit, onReschedule, isCovered });
+//   initAppointmentDrawer({ onStatus, onEdit, onReschedule, onSync, isCovered });
 //   openAppointmentDrawer(appointment);
 
 import {
     icon, escapeHtml, statusBadge, formatDateTime, referenceId, vehicleName, reminderLabel, isOpenStatus, initials,
 } from "./shared.js";
+import { needsSync } from "./calendar-sync.js";
 
-let options = { onStatus: () => {}, onEdit: () => {}, onReschedule: () => {}, isCovered: () => false };
+let options = { onStatus: () => {}, onEdit: () => {}, onReschedule: () => {}, onSync: () => {}, isCovered: () => false };
 let current = null; // the appointment on screen
 let isOpen = false;
 let lastFocused = null;
@@ -89,7 +90,20 @@ function renderBody() {
             <p class="flex items-center gap-1.5 text-sm font-semibold ${a.reminder_enabled === false ? "text-muted" : ""}">
                 ${icon(a.reminder_enabled === false ? "bellOff" : "bell", "size-4")}${reminderLabel(a)}
             </p>
-        `)}`;
+        `)}
+
+        ${needsSync(a) ? `
+        <section class="rounded-xl border border-status-awaiting-parts/40 bg-status-awaiting-parts/10 p-4 flex items-start gap-2.5 text-status-awaiting-parts">
+            ${icon("warning", "size-4")}
+            <div class="min-w-0 flex-1">
+                <p class="text-xs font-bold">Not synced to Google Calendar</p>
+                <p class="mt-0.5 text-[11px] text-ink/70">The appointment is saved, but the shop calendar ${a.status === "cancelled" ? "still shows it" : "doesn't match it yet"}.</p>
+            </div>
+            <button type="button" data-ad-action="sync"
+                class="shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border border-status-awaiting-parts/40 hover:bg-status-awaiting-parts/20 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+                Retry
+            </button>
+        </section>` : ""}`;
 
     const open = isOpenStatus(a.status);
     const bookedBy = a.profiles?.full_name ?? "Unknown";
@@ -120,6 +134,7 @@ function renderBody() {
             <button type="button" data-ad-action="reschedule" class="btn btn-primary w-full py-2 text-xs">
                 ${icon("reschedule", "size-4")}Reschedule
             </button>
+            <p class="flex items-center gap-2 text-[11px] text-muted">${icon("info", "size-3.5")}Books a new appointment. This one stays in the missed report.</p>
         ` : `
             <p class="flex items-center gap-2 text-xs text-muted">${icon("info", "size-4")}This appointment is ${a.status} and can't be changed.</p>
         `}
@@ -191,7 +206,11 @@ export function initAppointmentDrawer(settings = {}) {
 
         if (action === "edit") options.onEdit(current);
         else if (action === "reschedule") options.onReschedule(current);
-        else {
+        else if (action === "sync") {
+            btn.disabled = true;
+            await options.onSync(current);
+            btn.disabled = false;
+        } else {
             btn.disabled = true;
             await options.onStatus(current, action);
             btn.disabled = false;

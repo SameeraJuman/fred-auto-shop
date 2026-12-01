@@ -67,7 +67,7 @@ CREATE TABLE appointments (
   contact_number        varchar(20)  NOT NULL,
   service_requested     varchar(255) NOT NULL,
   appointment_datetime  timestamptz  NOT NULL,
-  reminder_lead_minutes integer NOT NULL DEFAULT 60 CHECK (reminder_lead_minutes > 0),
+  reminder_lead_minutes integer NOT NULL DEFAULT 60 CONSTRAINT appointments_reminder_lead_minutes_check CHECK (reminder_lead_minutes >= 0), -- 0 = at start
   reminder_enabled      boolean NOT NULL DEFAULT true,
   status                appointment_status NOT NULL DEFAULT 'scheduled',
   google_event_id       varchar(255),

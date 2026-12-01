@@ -15,6 +15,7 @@ import {
 import {
     initAppointmentModals, openNewAppointment, openEditAppointment, openRescheduleAppointment, isAppointmentModalOpen,
 } from "./appointment-modals.js";
+import { syncAppointment, syncActionFor, needsSync } from "./calendar-sync.js";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MAX_EVENTS_PER_DAY = 3; // calendar cells show this many, then "+2 more"
@@ -95,9 +96,11 @@ const findAppointment = (id) => state.appointments.find((a) => a.appointment_id 
 
 // ---------- actions ----------
 
-// saves a change to one appointment, then reloads the page
-async function updateAppointment(appointment, changes, message) {
-    const { error } = await supabase.from("appointments").update(changes).eq("appointment_id", appointment.appointment_id);
+// saves a change to one appointment, syncs google calendar when asked, then reloads the page
+// a failed sync leaves the change saved and shows a warning; the card then offers a retry
+async function updateAppointment(appointment, changes, message, syncAction = null) {
+    const saved = syncAction ? { ...changes, sync_status: "pending" } : changes;
+    const { error } = await supabase.from("appointments").update(saved).eq("appointment_id", appointment.appointment_id);
 
     if (error) {
         console.error("Could not update appointment:", error);
@@ -106,8 +109,17 @@ async function updateAppointment(appointment, changes, message) {
     }
 
     showToast(message, appointment.customers?.full_name ?? "");
+    if (syncAction) await syncAppointment(appointment.appointment_id, syncAction);
     await loadAppointments();
     return true;
+}
+
+// retry button on an appointment that google calendar doesn't match yet
+async function retrySync(appointment) {
+    const { ok, error } = await syncAppointment(appointment.appointment_id, syncActionFor(appointment), { quiet: true });
+    if (ok) showToast("Synced to Google Calendar", appointment.customers?.full_name ?? "");
+    else showToast("Still not synced to Google Calendar", error, "error");
+    await loadAppointments();
 }
 
 async function setStatus(appointment, status) {
@@ -142,12 +154,14 @@ async function setStatus(appointment, status) {
     const { done, ...dialog } = copy;
     if (!(await confirmDialog(dialog))) return;
 
-    await updateAppointment(appointment, { status }, done);
+    // cancelled ones come off the calendar; completed and missed ones stay on it as a record
+    await updateAppointment(appointment, { status }, done, status === "cancelled" ? "delete" : null);
 }
 
+// the calendar event's popup follows the reminder, so this updates the event too
 async function toggleReminder(appointment) {
     const enabled = appointment.reminder_enabled === false;
-    await updateAppointment(appointment, { reminder_enabled: enabled }, enabled ? "Reminder turned on" : "Reminder turned off");
+    await updateAppointment(appointment, { reminder_enabled: enabled }, enabled ? "Reminder turned on" : "Reminder turned off", "update");
 }
 
 // ---------- heading counts and period ----------
@@ -289,6 +303,14 @@ function card(appointment) {
                     <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-line-strong text-[10px] font-semibold text-muted">
                         ${icon(reminderOn ? "bell" : "bellOff", "size-3")} ${reminderLabel(appointment)}
                     </span>
+                    ${needsSync(appointment) ? `
+                    <span class="inline-flex items-center gap-1 pl-1.5 rounded border border-status-awaiting-parts/40 bg-status-awaiting-parts/10 text-[10px] font-semibold text-status-awaiting-parts">
+                        ${icon("warning", "size-3")} Not synced to Google Calendar
+                        <button type="button" data-action="sync" data-id="${appointment.appointment_id}"
+                            class="px-1.5 py-0.5 border-l border-status-awaiting-parts/40 font-bold hover:bg-status-awaiting-parts/20 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+                            Retry
+                        </button>
+                    </span>` : ""}
                 </div>
                 <p class="flex items-center gap-1.5 text-xs font-semibold text-accent">
                     ${icon("wrench", "size-3.5")}<span class="truncate">${escapeHtml(appointment.service_requested)}</span>
@@ -482,6 +504,7 @@ function setupEvents() {
             action.disabled = true;
             if (action.dataset.action === "reminder") await toggleReminder(appointment);
             if (action.dataset.action === "cancel") await setStatus(appointment, "cancelled");
+            if (action.dataset.action === "sync") await retrySync(appointment);
             action.disabled = false;
             return;
         }
@@ -542,7 +565,9 @@ async function init() {
     initAppointmentDrawer({
         onStatus: setStatus,
         onEdit: (a) => openEditAppointment(a),
+        // a missed one opens the same box, which books a new appointment and keeps the missed row
         onReschedule: (a) => openRescheduleAppointment(a),
+        onSync: retrySync,
         // escape closes the box on top first, not the drawer behind it
         isCovered: () => isAppointmentModalOpen() || isConfirmOpen(),
     });

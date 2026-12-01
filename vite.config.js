@@ -9,6 +9,7 @@ export default defineConfig({
             input: {
                 main: resolve(__dirname, 'index.html'),       // (for netlify build)
                 setPassword: resolve(__dirname, 'pages/set-password.html'),
+                privacy: resolve(__dirname, 'pages/privacy.html'),          // public, linked from google's oauth consent screen
                 dashboard: resolve(__dirname, 'pages/dashboard.html'),
                 jobs: resolve(__dirname, 'pages/jobs.html'),
                 customers: resolve(__dirname, 'pages/customers.html'),
