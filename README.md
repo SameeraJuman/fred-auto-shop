@@ -38,7 +38,7 @@ You need Node.js 20 or newer, and a Supabase project (or a local one started wit
 
    Only the public anon key goes here. Never put a service role key or a Google credential in `.env`, because everything prefixed with `VITE_` ends up in the browser.
 
-3. Set up the database. On a new project, run `database/fred_database_full.sql` in the Supabase SQL editor. On an existing project, run the smaller `database/add_*.sql` scripts it's missing; they are safe to run more than once. `database/fake_data.sql` and `database/appointments_demo_data.sql` add sample data.
+3. Set up the database. On a new project, run `database/fred_database_full.sql` in the Supabase SQL editor. On an existing project, run the smaller `database/add_*.sql` scripts it's missing; they are safe to run more than once. On every project, new or existing, also run `database/grant_service_role_privileges.sql`. It gives the `service_role` key access to the tables, and the edge functions (such as calendar sync) fail with `42501 permission denied` without it. It is safe to run more than once. `database/fake_data.sql` and `database/appointments_demo_data.sql` add sample data.
 
 4. Start the dev server:
 
