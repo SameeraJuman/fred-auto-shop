@@ -45,7 +45,10 @@ export const OPEN_STATUSES = ["scheduled", "rescheduled"];
 export const isOpenStatus = (status) => OPEN_STATUSES.includes(status);
 
 // reminder choices, "off" turns the reminder off but keeps the lead time
+// "0" is a real lead time (popup when the appointment starts), not "no reminder";
+// short is what cards and the drawer show when the full label is too long
 export const REMINDER_OPTIONS = [
+    { value: "0", label: "At start of appointment", short: "At start" },
     { value: "off", label: "Off" },
     { value: "15", label: "15 min before" },
     { value: "30", label: "30 min before" },
@@ -148,20 +151,27 @@ export function vehicleLabel(vehicle) {
     return vehicle.plate_number ? `${vehicleName(vehicle)} (${vehicle.plate_number})` : vehicleName(vehicle);
 }
 
+// the lead time in minutes; only a missing value falls back to the default, 0 is kept
+const leadMinutes = (appointment) => appointment?.reminder_lead_minutes ?? 60;
+
+// on/off comes only from reminder_enabled, never from the lead time (0 is "at start", still on)
 export function reminderLabel(appointment) {
     if (appointment.reminder_enabled === false) return "Off";
-    const minutes = String(appointment.reminder_lead_minutes ?? 60);
-    return REMINDER_OPTIONS.find((o) => o.value === minutes)?.label ?? `${minutes} min before`;
+    const minutes = String(leadMinutes(appointment));
+    const option = REMINDER_OPTIONS.find((o) => o.value === minutes);
+    if (option) return option.short ?? option.label;
+    return minutes === "0" ? "At start" : `${minutes} min before`;
 }
 
 // the reminder select's value for an appointment
 export const reminderValue = (appointment) =>
-    appointment?.reminder_enabled === false ? "off" : String(appointment?.reminder_lead_minutes ?? 60);
+    appointment?.reminder_enabled === false ? "off" : String(leadMinutes(appointment));
 
 // turns the reminder select's value back into columns
+// "off" keeps the current lead time (including 0) so turning it back on remembers it
 export function reminderColumns(value, current = null) {
     if (value === "off") {
-        return { reminder_enabled: false, reminder_lead_minutes: current?.reminder_lead_minutes ?? 60 };
+        return { reminder_enabled: false, reminder_lead_minutes: leadMinutes(current) };
     }
     return { reminder_enabled: true, reminder_lead_minutes: Number(value) };
 }

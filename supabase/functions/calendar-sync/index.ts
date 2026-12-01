@@ -80,6 +80,8 @@ function eventBody(appointment: any) {
   const start = new Date(appointment.appointment_datetime);
   const end = new Date(start.getTime() + EVENT_MINUTES * 60000);
   const name = appointment.customers?.full_name ?? "Customer";
+  // 0 means a popup when the appointment starts, so only a missing value falls back to the default
+  const leadMinutes = Number(appointment.reminder_lead_minutes ?? 60);
 
   return {
     // patching a previously deleted event with this brings it back
@@ -96,10 +98,10 @@ function eventBody(appointment: any) {
     end: { dateTime: end.toISOString(), timeZone: TIME_ZONE },
     reminders: {
       useDefault: false,
-      // reminder turned off in the app means no popup on the calendar
+      // only reminder_enabled turns the popup off; a lead time of 0 still gets one (minutes: 0)
       overrides: appointment.reminder_enabled === false
         ? []
-        : [{ method: "popup", minutes: appointment.reminder_lead_minutes }]
+        : [{ method: "popup", minutes: leadMinutes }]
     }
   };
 }

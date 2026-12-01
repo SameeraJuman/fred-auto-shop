@@ -166,9 +166,10 @@ function appointmentFields() {
             </label>
 
             <div id="qa-reminder-settings">
-                ${fieldLabel("qa-reminder-time", "Remind before appointment")}
+                ${fieldLabel("qa-reminder-time", "When to remind")}
 
                 <select id="qa-reminder-time" class="field cursor-pointer">
+                    <option value="0">At start of appointment</option>
                     <option value="15">15 minutes before</option>
                     <option value="30">30 minutes before</option>
                     <option value="60" selected>1 hour before</option>
