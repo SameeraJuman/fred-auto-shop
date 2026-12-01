@@ -254,8 +254,14 @@ Deno.serve(async (req) => {
       .maybeSingle();
 
     if (loadError) {
-      console.error("Could not load appointment:", loadError);
-      return respond({ error: "Couldn't load the appointment" }, 500);
+      // these fields describe the query (missing column, bad join, etc.), never the caller's token or keys
+      console.error("Could not load appointment:", {
+        message: loadError.message,
+        code: loadError.code,
+        details: loadError.details,
+        hint: loadError.hint
+      });
+      return respond({ error: "Couldn't load the appointment", code: loadError.code }, 500);
     }
     if (!appointment) {
       return respond({ error: "Appointment not found" }, 404);
