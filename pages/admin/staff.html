@@ -21,9 +21,21 @@
                 <h1 class="font-display text-3xl font-bold tracking-wider">STAFF</h1>
                 <p class="text-sm text-muted mt-1">Manage who can sign in to the system</p>
             </div>
-            <button id="add-staff-btn" type="button" class="btn btn-primary">
-                <span class="text-xl leading-none">+</span> Add staff
-            </button>
+            <div class="flex flex-wrap items-center gap-2">
+                <!-- shares the shop google calendar with every active account and removes deactivated ones -->
+                <button id="sync-calendar-btn" type="button" class="btn btn-secondary"
+                        title="Share the shop Google Calendar with active staff and remove deactivated staff">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                         stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="3" y="4" width="18" height="18" rx="2"/>
+                        <path d="M16 2v4M8 2v4M3 10h18"/>
+                    </svg>
+                    <span id="sync-calendar-text">Sync calendar access</span>
+                </button>
+                <button id="add-staff-btn" type="button" class="btn btn-primary">
+                    <span class="text-xl leading-none">+</span> Add staff
+                </button>
+            </div>
         </div>
 
         <!-- shown when the roster fails to load -->

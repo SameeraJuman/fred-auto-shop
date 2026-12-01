@@ -168,6 +168,88 @@ function renderAll() {
     renderTable();
 }
 
+// ---------- shop calendar access ----------
+
+const RETRY_HINT = "You can retry with Sync calendar access.";
+
+// the error text an edge function sent back, or the fallback
+async function errorText(error, data, fallback) {
+    let text = data?.error ?? fallback;
+    try {
+        text = (await error?.context?.json())?.error ?? text;
+    } catch {
+        // body wasn't JSON, keep what we have
+    }
+    return text;
+}
+
+// calls the calendar-access edge function; never throws, returns { ok, data, error }
+async function callCalendarAccess(body) {
+    try {
+        const { data, error } = await supabase.functions.invoke("calendar-access", { body });
+        if (error || !data?.success) {
+            console.error("Calendar access error:", error ?? data);
+            return { ok: false, error: await errorText(error, data, "Google Calendar didn't respond.") };
+        }
+        return { ok: true, data };
+    } catch (err) {
+        console.error("Calendar access error:", err);
+        return { ok: false, error: "Google Calendar didn't respond." };
+    }
+}
+
+// shares the calendar with one account (grant) or removes it (revoke) after the account change is saved
+// a failure only warns: the invite or (de)activation has already happened and stays as it is
+async function updateCalendarAccess(profileId, action, warningTitle) {
+    const result = profileId
+        ? await callCalendarAccess({ action, profile_id: profileId })
+        : { ok: false, error: "The new account's id wasn't returned." };
+
+    if (!result.ok) showToast(warningTitle, `${result.error} ${RETRY_HINT}`, "warning");
+    return result.ok;
+}
+
+// e.g. "Shared with 2, removed 1"
+function syncSummary(data) {
+    const parts = [];
+    if (data.shared) parts.push(`shared with ${data.shared}`);
+    if (data.removed) parts.push(`removed ${data.removed}`);
+    if (data.skipped) parts.push(`skipped ${data.skipped} (calendar owner)`);
+    if (!parts.length) return "Everyone was already up to date.";
+    const text = parts.join(", ");
+    return text[0].toUpperCase() + text.slice(1) + ".";
+}
+
+// shares with every active account and removes every deactivated one
+async function syncCalendarAccess() {
+    const button = $("sync-calendar-btn");
+    if (button.disabled) return;
+    button.disabled = true;
+    $("sync-calendar-text").textContent = "Syncing...";
+
+    const result = await callCalendarAccess({ action: "sync_all" });
+
+    button.disabled = false;
+    $("sync-calendar-text").textContent = "Sync calendar access";
+
+    if (!result.ok) {
+        showToast("Couldn't sync calendar access", result.error, "error");
+        return;
+    }
+
+    const failed = result.data.failed ?? [];
+    if (failed.length) {
+        const names = failed.map((f) => f.name).join(", ");
+        showToast(
+            `Calendar access synced, but ${failed.length} failed`,
+            `${names}: ${failed[0].error}`,
+            "warning",
+        );
+        return;
+    }
+    showToast("Calendar access synced", syncSummary(result.data));
+}
+
 // ---------- deactivate / reactivate ----------
 
 // calls the manage-staff edge function, which checks the caller is an admin
@@ -188,23 +270,27 @@ async function changeAccess(person, action) {
     const { data, error } = await supabase.functions.invoke("manage-staff", {
         body: { action, profile_id: person.profile_id },
     });
-    isBusy = false;
 
     if (error || !data?.success) {
+        isBusy = false;
         // the function puts its own error message in the response body
-        let errorText = data?.error ?? "Please try again.";
-        try {
-            errorText = (await error?.context?.json())?.error ?? errorText;
-        } catch {
-            // body wasn't JSON, keep the default error message
-        }
         console.error("Manage staff error:", error ?? data);
-        showToast(`Couldn't ${action} account`, errorText, "error");
+        showToast(`Couldn't ${action} account`, await errorText(error, data, "Please try again."), "error");
         return;
     }
 
     showToast(deactivating ? "Account deactivated" : "Account reactivated", nameOf(person));
     if (await loadStaff()) renderAll();
+
+    // the account change is saved; now follow it on the shop calendar
+    await updateCalendarAccess(
+        person.profile_id,
+        deactivating ? "revoke" : "grant",
+        deactivating
+            ? "Account deactivated, but calendar access wasn't removed"
+            : "Account reactivated, but the calendar wasn't shared",
+    );
+    isBusy = false;
 }
 
 // ---------- invite modal ----------
@@ -267,14 +353,17 @@ function setupEvents() {
         if (e.key === "Escape" && isInviteOpen && !isConfirmOpen()) closeInvite();
     });
 
-    // after an invite: close the modal, show a toast and reload the table
+    // after an invite: close the modal, show a toast, reload the table and share the shop calendar
     setupInviteForm({
-        onInvited: async (email) => {
+        onInvited: async (email, profileId) => {
             closeInvite(true);
             showToast("Invitation sent", email);
             if (await loadStaff()) renderAll();
+            await updateCalendarAccess(profileId, "grant", "Invitation sent, but the calendar wasn't shared");
         },
     });
+
+    $("sync-calendar-btn").addEventListener("click", syncCalendarAccess);
 }
 
 // ---------- start ----------

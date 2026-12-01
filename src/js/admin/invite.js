@@ -2,7 +2,8 @@
 import { supabase } from "../lib/supabase.js";
 
 // wires up the invite employee form on the staff page
-// onInvited runs after a successful invite (the staff page uses it to close the modal and reload the table)
+// onInvited(email, profileId) runs after a successful invite
+// (the staff page uses it to close the modal, reload the table and share the shop calendar)
 export function setupInviteForm({ onInvited = () => {} } = {}) {
     const form = document.getElementById("inviteForm");
     if (!form) {
@@ -103,7 +104,7 @@ export function setupInviteForm({ onInvited = () => {} } = {}) {
                 "Invitation sent! The employee can check their email.",
                 true,
             );
-            onInvited(email);
+            onInvited(email, data.profile_id);
         } catch (err) {
             console.error("Invitation error:", err);
 
