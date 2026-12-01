@@ -1,10 +1,12 @@
 // new, edit and reschedule boxes for the appointments page (one box, three layouts)
+// also used by the admin reports page to reschedule missed appointments
 // usage:
 //   import { initAppointmentModals, openNewAppointment } from "./appointment-modals.js";
 //   initAppointmentModals({ userId, getAppointments: () => list, onSaved: ({ appointmentId }) => reload() });
 //   openNewAppointment({ customerId });   // customerId is optional
 //   openEditAppointment(appointment);
-//   openRescheduleAppointment(appointment);
+//   openRescheduleAppointment(appointment); // a missed one gets a new booking, the missed row is kept
+// every save is followed by a google calendar sync; if that fails the appointment stays saved
 
 import { supabase } from "../lib/supabase.js";
 import { confirmDialog } from "../shared/confirm-dialog.js";
@@ -13,6 +15,7 @@ import {
     icon, escapeHtml, formatDateTime, referenceId, vehicleName, vehicleLabel, toLocalInput, fromLocalInput,
     reminderValue, reminderColumns, reminderOptionsHtml, findOverlap, formatTime, OVERLAP_MINUTES,
 } from "./shared.js";
+import { syncAppointment } from "./calendar-sync.js";
 
 // same rule as the customers.phone_number check in the database
 const PHONE_PATTERN = /^[0-9+ -]{7,20}$/;
@@ -23,6 +26,8 @@ const MODES = {
     new: { title: "New Appointment", icon: "addCircle", save: "Schedule Appointment" },
     edit: { title: "Edit Appointment", icon: "edit", save: "Save changes" },
     reschedule: { title: "Reschedule Appointment", icon: "reschedule", save: "Confirm Reschedule" },
+    // a missed appointment keeps its row (so the missed report stays right) and gets a new booking
+    rebook: { title: "Reschedule Missed Appointment", icon: "reschedule", save: "Book New Appointment" },
 };
 
 // ---------- state ----------
@@ -251,6 +256,7 @@ function editFields() {
 function rescheduleFields() {
     const a = appointment;
     const vehicle = a.vehicles;
+    const rebook = mode === "rebook";
 
     return `
         <section class="rounded-xl border border-line-strong bg-inset p-3 space-y-2">
@@ -269,13 +275,14 @@ function rescheduleFields() {
         </section>
 
         <div class="flex items-center gap-3 rounded-xl border border-line-strong bg-inset px-3 py-2.5">
-            <span class="size-8 rounded-lg bg-raised text-muted flex items-center justify-center">${icon("clock", "size-4")}</span>
+            <span class="size-8 rounded-lg bg-raised ${rebook ? "text-status-overdue" : "text-muted"} flex items-center justify-center">${icon(rebook ? "eventBusy" : "clock", "size-4")}</span>
             <div class="min-w-0 flex-1">
-                <p class="text-[10px] font-bold uppercase tracking-wider text-muted">Currently scheduled</p>
+                <p class="text-[10px] font-bold uppercase tracking-wider text-muted">${rebook ? "Missed" : "Currently scheduled"}</p>
                 <p class="text-sm font-semibold">${formatDateTime(a.appointment_datetime)}</p>
             </div>
-            <span class="px-2 py-0.5 rounded border border-line-strong text-[10px] font-bold uppercase tracking-wider text-muted">Replace</span>
+            <span class="px-2 py-0.5 rounded border border-line-strong text-[10px] font-bold uppercase tracking-wider text-muted">${rebook ? "Kept in report" : "Replace"}</span>
         </div>
+        ${rebook ? hint("am-rebook-hint", "Books a new appointment. The missed one stays in the missed appointments report.") : ""}
 
         ${dateTimeInput("New date and time")}
         ${overlapBox()}
@@ -443,7 +450,7 @@ function render(nextMode) {
     $("am-save").disabled = false;
     setMessage();
 
-    $("am-fields").innerHTML = mode === "new" ? newFields() : mode === "edit" ? editFields() : rescheduleFields();
+    $("am-fields").innerHTML = mode === "new" ? newFields() : mode === "edit" ? editFields() : rescheduleFields(); // reschedule and rebook share a layout
     snapshotValue = snapshot();
     show();
 }
@@ -479,7 +486,7 @@ export function openEditAppointment(record) {
 
 export function openRescheduleAppointment(record) {
     appointment = record;
-    render("reschedule");
+    render(record.status === "missed" ? "rebook" : "reschedule");
     $("am-when").focus();
 }
 
@@ -614,7 +621,7 @@ async function saveNew() {
     }
 
     showToast("Appointment booked", record.service_requested);
-    return { appointmentId: data.appointment_id };
+    return { appointmentId: data.appointment_id, sync: "create" };
 }
 
 async function saveEdit() {
@@ -635,6 +642,8 @@ async function saveEdit() {
         vehicle_id: vehicleId,
         service_requested: value("am-service"),
         ...reminderColumns($("am-reminder").value, appointment),
+        // google is behind until the sync below finishes; if it never does, the page offers a retry
+        sync_status: "pending",
     };
 
     const { error } = await supabase.from("appointments").update(changes).eq("appointment_id", appointment.appointment_id);
@@ -644,7 +653,7 @@ async function saveEdit() {
     }
 
     showToast("Appointment updated", appointment.customers?.full_name ?? "");
-    return { appointmentId: appointment.appointment_id };
+    return { appointmentId: appointment.appointment_id, sync: "update" };
 }
 
 async function saveReschedule() {
@@ -658,6 +667,7 @@ async function saveReschedule() {
         appointment_datetime: when.toISOString(),
         status: "rescheduled",
         ...reminderColumns($("am-reminder").value, appointment),
+        sync_status: "pending",
     };
 
     const { error } = await supabase.from("appointments").update(changes).eq("appointment_id", appointment.appointment_id);
@@ -667,7 +677,34 @@ async function saveReschedule() {
     }
 
     showToast("Appointment rescheduled", formatDateTime(when));
-    return { appointmentId: appointment.appointment_id };
+    return { appointmentId: appointment.appointment_id, sync: "update" };
+}
+
+// missed appointment: the missed row is left as it is and a new scheduled one is booked from it
+async function saveRebook() {
+    const when = readWhen();
+    if (!when) return null;
+
+    const record = {
+        customer_id: appointment.customer_id,
+        vehicle_id: appointment.vehicle_id ?? null,
+        contact_number: appointment.contact_number,
+        service_requested: appointment.service_requested,
+        appointment_datetime: when.toISOString(),
+        status: "scheduled",
+        created_by: options.userId,
+        ...reminderColumns($("am-reminder").value, appointment),
+    };
+
+    const { data, error } = await supabase.from("appointments").insert(record).select("appointment_id").single();
+    if (error) {
+        console.error("Could not book the appointment:", error);
+        return fail("Couldn't book the new appointment. Please try again.");
+    }
+
+    showToast("Appointment booked", `${appointment.customers?.full_name ?? ""} · ${formatDateTime(when)}`);
+    // the drawer shows the missed one, so close it and let the new one be found in the list
+    return { appointmentId: data.appointment_id, sync: "create", closeDrawer: true };
 }
 
 async function save(e) {
@@ -682,7 +719,8 @@ async function save(e) {
 
     let result = null;
     try {
-        result = mode === "new" ? await saveNew() : mode === "edit" ? await saveEdit() : await saveReschedule();
+        const savers = { new: saveNew, edit: saveEdit, reschedule: saveReschedule, rebook: saveRebook };
+        result = await savers[mode]();
     } finally {
         isSaving = false;
         button.disabled = false;
@@ -691,7 +729,11 @@ async function save(e) {
 
     if (!result) return;
     hide();
-    await options.onSaved(result);
+
+    // the appointment is saved either way; a failed sync shows a warning and the page offers a retry
+    const { sync, ...saved } = result;
+    if (sync) await syncAppointment(saved.appointmentId, sync);
+    await options.onSaved(saved);
 }
 
 // ---------- setup ----------
