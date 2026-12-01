@@ -104,7 +104,8 @@ Deno.serve(async (req) => {
       return respond({ error: "Invitation created, but profile setup failed" }, 500);
     }
 
-    return respond({ success: true });
+    // profile_id lets the staff page share the shop calendar with the new account
+    return respond({ success: true, profile_id: inviteData.user.id });
   } catch (error) {
     console.error("Invite employee error:", error);
     return respond({ error: "Internal server error" }, 500);
