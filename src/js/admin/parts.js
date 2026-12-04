@@ -5,6 +5,7 @@
 
 import { supabase } from "../lib/supabase.js";
 import { initPage } from "../shared/page.js";
+import { skeletonBlock, skeletonRows, doneLoading } from "../shared/skeleton.js";
 import { showToast } from "../shared/toast.js";
 import { confirmDialog, isConfirmOpen } from "../shared/confirm-dialog.js";
 
@@ -13,6 +14,7 @@ let editing = null;      // the part being edited, or null when adding
 let isModalOpen = false;
 let isSaving = false;
 let lastFocused = null;
+let isLoaded = false;    // the search and inactive switch can't draw an empty table before the first load
 
 const $ = (id) => document.getElementById(id);
 
@@ -34,6 +36,44 @@ function statusOf(part) {
 
 // ---------- loading ----------
 
+// placeholders shaped like an alert row and the parts table
+function showSkeletons() {
+    const badge = $("restock-badge");
+    badge.className = "inline-block";
+    badge.innerHTML = skeletonBlock("h-6 w-32 rounded-full");
+
+    $("restock-list").setAttribute("aria-busy", "true");
+    $("restock-list").innerHTML = Array.from({ length: 2 }, (_, i) => `
+        <li class="flex flex-wrap items-center justify-between gap-3 p-4" aria-hidden="true">
+            <div class="flex items-center gap-3">
+                ${skeletonBlock("size-9 shrink-0 rounded-lg")}
+                ${skeletonBlock(`h-4 ${i ? "w-28" : "w-36"}`)}
+            </div>
+            <div class="flex items-center gap-2">
+                ${skeletonBlock("h-8 w-32 rounded-lg")}
+                ${skeletonBlock("h-8 w-20 rounded-lg")}
+                ${skeletonBlock("h-6 w-20 rounded-full")}
+            </div>
+        </li>`).join("");
+
+    // name, used, limit, period, status pill, two action buttons
+    skeletonRows($("parts-body"), {
+        rows: 5,
+        columns: { 1: "h-4 w-32", 2: "h-4 w-6", 3: "h-4 w-14", 4: "h-6 w-20 rounded-full", 5: "h-8 w-48 rounded-lg" },
+    });
+}
+
+// the load failed: swap the skeletons for plain messages (the error box above says what to do)
+function showLoadFailed() {
+    $("restock-badge").classList.add("hidden");
+    doneLoading($("restock-list"));
+    $("restock-list").innerHTML = `<li class="p-5 text-sm text-center text-muted">No alerts to show.</li>`;
+    doneLoading($("parts-body"));
+    $("parts-body").innerHTML = `<tr><td colspan="6" class="p-8 text-center text-muted">No parts to show.</td></tr>`;
+}
+
+// the usage query needs the parts first (it goes back as far as the longest alert period),
+// so these two run one after the other; the page starts them before the login check finishes
 async function loadParts() {
     const { data, error } = await supabase
         .from("parts")
@@ -43,6 +83,7 @@ async function loadParts() {
     if (error) {
         console.error("Could not load parts:", error);
         showError("Couldn't load parts. Refresh the page to try again.");
+        showLoadFailed();
         return false;
     }
 
@@ -58,6 +99,7 @@ async function loadParts() {
     if (usage.error) {
         console.error("Could not load part usage:", usage.error);
         showError("Couldn't load how often parts were used. Refresh the page to try again.");
+        showLoadFailed();
         return false;
     }
 
@@ -71,6 +113,7 @@ async function loadParts() {
     });
 
     hideError();
+    isLoaded = true;
     return true;
 }
 
@@ -86,6 +129,7 @@ function hideError() {
 // ---------- needs restocking ----------
 
 function renderRestock() {
+    doneLoading($("restock-list"));
     const over = parts
         .filter((p) => statusOf(p) === "alert")
         .sort((a, b) => (b.used - b.alert_threshold) - (a.used - a.alert_threshold));
@@ -146,6 +190,8 @@ const actionButton =
     "inline-flex items-center gap-1.5 rounded-lg bg-raised px-3 py-2 text-[11px] font-bold uppercase tracking-wide text-ink transition hover:bg-accent hover:text-neutral-950 cursor-pointer disabled:opacity-50";
 
 function renderTable() {
+    if (!isLoaded) return;
+    doneLoading($("parts-body"));
     const showInactive = $("show-inactive").checked;
     const search = $("parts-search").value.trim().toLowerCase();
     const inactiveCount = parts.filter((p) => !p.is_active).length;
@@ -413,12 +459,19 @@ function setupEvents() {
 // ---------- start ----------
 
 async function main() {
-    // checks the login, loads the profile and draws the sidebar
-    const page = await initPage({ active: "partsAlerts", adminOnly: true });
+    // draws the sidebar now (from the cached profile) and checks the login in the background
+    const pageReady = initPage({ active: "partsAlerts", adminOnly: true });
+    showSkeletons();
+
+    // the parts load while the login is checked; row level security still decides what comes back,
+    // and nothing is drawn until the check says this is an admin
+    const loading = loadParts();
+
+    const page = await pageReady;
     if (!page) return;
 
     setupEvents();
-    if (await loadParts()) renderAll();
+    if (await loading) renderAll();
 }
 
 main();

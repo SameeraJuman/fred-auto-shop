@@ -1,5 +1,6 @@
 import { supabase } from "../lib/supabase.js";
 import { initPage } from "../shared/page.js";
+import { skeletonBlock } from "../shared/skeleton.js";
 import { initNewJobModal, openNewJobModal } from "../jobs/new-job-modal.js";
 import { openCustomerModal, openVehicleModal, deleteCustomer, deleteVehicle } from "./modals.js";
 import { printServiceHistory } from "./print-history.js";
@@ -47,6 +48,30 @@ function showMessage(html) {
 }
 
 // ---------- loading ----------
+
+// vehicle cards and job rows shaped like the real ones (the header placeholders are in the html)
+function showSkeletons() {
+    $("vehicles").innerHTML = Array.from({ length: 2 }, () => `
+        <div class="card rounded-xl p-5 flex items-start gap-4" aria-hidden="true">
+            ${skeletonBlock("size-12 shrink-0 rounded-lg")}
+            <div class="min-w-0 flex-1 space-y-2">
+                ${skeletonBlock("h-5 w-44")}
+                ${skeletonBlock("h-3 w-16")}
+                ${skeletonBlock("mt-3 h-8 w-28")}
+            </div>
+        </div>`).join("");
+
+    $("jobs").innerHTML = Array.from({ length: 3 }, (_, i) => `
+        <div class="flex flex-wrap sm:flex-nowrap items-center gap-x-4 gap-y-2 px-5 py-4" aria-hidden="true">
+            ${skeletonBlock("h-7 w-20 shrink-0")}
+            <div class="min-w-0 flex-1 basis-56 space-y-2">
+                ${skeletonBlock(`h-4 ${["w-2/3", "w-1/2", "w-3/5"][i]}`)}
+                ${skeletonBlock("h-3 w-40")}
+            </div>
+            ${skeletonBlock("h-3 w-24 shrink-0")}
+            ${skeletonBlock("h-6 w-28 shrink-0 rounded-full")}
+        </div>`).join("");
+}
 
 async function loadCustomer() {
     if (!customerId) {
@@ -194,7 +219,8 @@ function renderJobs() {
 function renderAll() {
     $("state-message").classList.add("hidden");
     $("content").classList.remove("hidden");
-    $("actions").classList.remove("hidden");
+    $("actions").classList.remove("hidden", "invisible");
+    $("add-vehicle-btn").classList.remove("invisible");
     $("delete-wrap").classList.toggle("hidden", !isAdmin);
     renderHeader();
     renderVehicles();
@@ -333,7 +359,14 @@ function setupEvents() {
 // ---------- start ----------
 
 async function main() {
-    const page = await initPage({ active: "customers" });
+    // draws the sidebar now (from the cached profile) and checks the login in the background
+    const pageReady = initPage({ active: "customers" });
+    showSkeletons();
+
+    // the customer loads while the login is checked; row level security still decides what comes back
+    const loading = loadCustomer();
+
+    const page = await pageReady;
     if (!page) return;
 
     isAdmin = page.profile.role === "admin";
@@ -342,7 +375,7 @@ async function main() {
     initNewJobModal({ userId: page.user.id, onCreated: reload });
 
     setupEvents();
-    await reload();
+    if (await loading) renderAll();
 }
 
 main();

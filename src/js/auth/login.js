@@ -1,4 +1,5 @@
 import { supabase } from "../lib/supabase.js";
+import { cacheProfile, clearCachedProfile } from "../shared/profile-cache.js";
 
 const form = document.getElementById("login-form");
 const emailInput = document.getElementById("email");
@@ -49,7 +50,7 @@ form.addEventListener("submit", async (event) => {
         // check the employee's profile before letting them in
         const { data: profile, error: profileError } = await supabase
             .from("profiles")
-            .select("role, is_active, must_set_password")
+            .select("profile_id, full_name, role, is_active, must_set_password")
             .eq("profile_id", data.user.id)
             .single();
 
@@ -67,12 +68,16 @@ form.addEventListener("submit", async (event) => {
         const home = homeByRole[profile.role];
         if (!home) throw new Error("Invalid employee role.");
 
+        // so the next page can show the name and the right links before supabase answers (display only)
+        cacheProfile(profile);
+
         window.location.replace(home);
     } catch (error) {
         console.error("Login error:", error);
         showError(error.message || "An unknown error occurred.");
 
-        // sign back out so a failed check doesn't leave a session behind
+        // sign back out so a failed check doesn't leave a session (or a cached profile) behind
+        clearCachedProfile();
         await supabase.auth.signOut();
 
         signinButton.disabled = false;

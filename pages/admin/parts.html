@@ -8,12 +8,16 @@
     <title>Parts Alerts - Fred's Auto Electrical</title>
     <link rel="stylesheet" href="/src/css/main.css" />
 </head>
-<body>
+<body class="md:pl-16">
     <!-- the sidebar and top bar are added by src/js/shared/page.js -->
+    <!-- holds the top bar's space (and md:pl-16 on body the sidebar's) so the page doesn't jump when they arrive -->
+    <header id="topbar" class="sticky top-0 z-30 h-16 bg-surface/90 border-b border-line"></header>
 
     <div class="flex flex-col">
 
-    <main class="flex-1 p-6 space-y-5">
+    <!-- data-page-loading: hidden until the page script has drawn its skeletons (see page.js) -->
+
+    <main data-page-loading class="flex-1 p-6 space-y-5">
 
         <!-- page heading -->
         <div class="flex flex-wrap items-start justify-between gap-3">
@@ -36,9 +40,8 @@
                 <!-- count badge, filled by the script -->
                 <span id="restock-badge" class="hidden rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide"></span>
             </div>
-            <ul id="restock-list" class="divide-y divide-line rounded-xl border border-line overflow-hidden">
-                <li class="p-5 text-sm text-center text-muted">Loading alerts...</li>
-            </ul>
+            <!-- skeletons from parts.js until the parts load -->
+            <ul id="restock-list" class="divide-y divide-line rounded-xl border border-line overflow-hidden"></ul>
         </section>
 
         <!-- all parts -->
@@ -75,9 +78,7 @@
                             <th class="px-5 py-4 text-right">Actions</th>
                         </tr>
                     </thead>
-                    <tbody id="parts-body" class="divide-y divide-line">
-                        <tr><td colspan="6" class="p-8 text-center text-muted">Loading parts...</td></tr>
-                    </tbody>
+                    <tbody id="parts-body" class="divide-y divide-line"></tbody>
                 </table>
             </div>
 

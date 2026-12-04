@@ -7,18 +7,22 @@
     <title>Admin Dashboard - Fred's Auto Electrical</title>
     <link rel="stylesheet" href="/src/css/main.css" />
 </head>
-<body data-admin-page>
+<body data-admin-page class="md:pl-16">
     <!-- the sidebar and top bar are added by src/js/shared/page.js -->
+    <!-- holds the top bar's space (and md:pl-16 on body the sidebar's) so the page doesn't jump when they arrive -->
+    <header id="topbar" class="sticky top-0 z-30 h-16 bg-surface/90 border-b border-line"></header>
 
     <div class="flex flex-col">
 
-    <main class="flex-1 p-6 space-y-6">
+    <!-- data-page-loading: hidden until the page script has drawn its skeletons (see page.js) -->
+
+    <main data-page-loading class="flex-1 p-6 space-y-6">
 
         <!-- greeting and the reports link -->
         <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
             <div class="flex items-center gap-3">
-                <h1 id="greeting" class="font-display text-3xl font-bold tracking-wide">Welcome back</h1>
+                <h1 id="greeting" class="font-display text-3xl font-bold tracking-wide"><span class="skeleton inline-block align-middle h-8 w-72"></span></h1>
                 <span class="size-2.5 rounded-full bg-accent shadow-[0_0_0_4px_rgba(20,184,166,0.12)]" title="Dashboard active"></span>
             </div>
         </div>
@@ -61,7 +65,7 @@
                     </span>
                 </div>
                 <p class="mt-3 flex flex-wrap items-baseline gap-2">
-                    <strong id="active-count" class="font-display text-3xl font-bold tabular-nums">—</strong>
+                    <strong id="active-count" class="font-display text-3xl font-bold tabular-nums"><span class="skeleton inline-block align-middle h-8 w-10"></span></strong>
                     <span class="text-xs text-muted">Not yet delivered</span>
                 </p>
             </button>
@@ -74,7 +78,7 @@
                     </span>
                 </div>
                 <p class="mt-3 flex flex-wrap items-baseline gap-2">
-                    <strong id="overdue-count" class="font-display text-3xl font-bold tabular-nums text-status-overdue">—</strong>
+                    <strong id="overdue-count" class="font-display text-3xl font-bold tabular-nums text-status-overdue"><span class="skeleton inline-block align-middle h-8 w-10"></span></strong>
                     <span class="text-xs text-muted">Action required</span>
                 </p>
             </button>
@@ -87,7 +91,7 @@
                     </span>
                 </div>
                 <p class="mt-3 flex flex-wrap items-baseline gap-2">
-                    <strong id="appointment-count" class="font-display text-3xl font-bold tabular-nums">—</strong>
+                    <strong id="appointment-count" class="font-display text-3xl font-bold tabular-nums"><span class="skeleton inline-block align-middle h-8 w-10"></span></strong>
                     <span id="next-appointment" class="text-xs text-muted">Scheduled for today</span>
                 </p>
             </button>
@@ -100,7 +104,7 @@
                     </span>
                 </div>
                 <p class="mt-3 flex flex-wrap items-baseline gap-2">
-                    <strong id="parts-count" class="font-display text-3xl font-bold tabular-nums text-status-awaiting-parts">—</strong>
+                    <strong id="parts-count" class="font-display text-3xl font-bold tabular-nums text-status-awaiting-parts"><span class="skeleton inline-block align-middle h-8 w-10"></span></strong>
                     <span class="text-xs text-muted">Usage limit reached</span>
                 </p>
             </button>
@@ -113,7 +117,7 @@
                 <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
                     <h2 class="flex items-center gap-2 font-display text-sm font-bold uppercase tracking-wider">
                         Today's appointments
-                        <span id="appointment-badge" class="rounded-full bg-raised px-2 py-1 text-[10px] font-bold text-muted">0</span>
+                        <span id="appointment-badge" class="rounded-full bg-raised px-2 py-1 text-[10px] font-bold text-muted"><span class="skeleton inline-block align-middle h-2.5 w-3"></span></span>
                     </h2>
                     <!-- buttons are styled by the script -->
                     <div class="flex bg-app border border-line-strong rounded-lg p-1 text-xs font-semibold">
@@ -123,7 +127,6 @@
                     </div>
                 </div>
                 <div id="appointments-list" class="flex flex-col gap-2">
-                    <p class="card p-6 text-center text-sm text-muted">Loading appointments...</p>
                 </div>
             </section>
 
@@ -131,12 +134,11 @@
                 <div class="mb-3 flex items-center justify-between gap-3">
                     <h2 class="flex items-center gap-2 font-display text-sm font-bold uppercase tracking-wider">
                         Parts alerts
-                        <span id="parts-badge" class="rounded-full bg-status-awaiting-parts/10 px-2 py-1 text-[10px] font-bold text-status-awaiting-parts">0</span>
+                        <span id="parts-badge" class="rounded-full bg-status-awaiting-parts/10 px-2 py-1 text-[10px] font-bold text-status-awaiting-parts"><span class="skeleton inline-block align-middle h-2.5 w-3"></span></span>
                     </h2>
                     <a href="/pages/admin/parts.html" class="text-sm font-semibold text-accent hover:underline">All parts →</a>
                 </div>
                 <div id="parts-list" class="flex flex-col gap-2">
-                    <p class="card p-6 text-center text-sm text-muted">Loading parts alerts...</p>
                 </div>
             </section>
 
@@ -147,11 +149,10 @@
             <div class="mb-3 flex items-center justify-between gap-3">
                 <h2 class="flex items-center gap-2 font-display text-sm font-bold uppercase tracking-wider">
                     Needs attention
-                    <span id="attention-badge" class="rounded-full bg-status-overdue/10 px-2 py-1 text-[10px] font-bold text-status-overdue">0</span>
+                    <span id="attention-badge" class="rounded-full bg-status-overdue/10 px-2 py-1 text-[10px] font-bold text-status-overdue"><span class="skeleton inline-block align-middle h-2.5 w-3"></span></span>
                 </h2>
             </div>
             <div id="attention-list" class="flex flex-col gap-2">
-                <p class="card p-6 text-center text-sm text-muted">Loading alerts...</p>
             </div>
         </section>
 
@@ -173,7 +174,6 @@
                         </tr>
                     </thead>
                     <tbody id="recent-jobs-body" class="divide-y divide-line">
-                        <tr><td colspan="5" class="p-8 text-center text-muted">Loading jobs...</td></tr>
                     </tbody>
                 </table>
             </div>

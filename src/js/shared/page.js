@@ -1,14 +1,24 @@
 // runs at the top of every logged-in page
-// checks the login, loads the user's profile and draws the sidebar and top bar
+// draws the sidebar and top bar straight away (from the cached profile, or placeholders),
+// then checks the login and loads the real profile from supabase
 //
 // usage:
 //   import { initPage } from "../shared/page.js";
-//   const { profile } = await initPage({ active: "jobs" });
-//   const { profile } = await initPage({ active: "reports", adminOnly: true });
+//   const pageReady = initPage({ active: "jobs" }); // the layout is on screen once this line returns
+//   const loading = loadJobs();                     // so data can load while the login is checked
+//   const page = await pageReady;                   // { user, profile } or null
+//   if (!page) return;
+//
+//   initPage({ active: "reports", adminOnly: true }) for reports, parts alerts, staff management, etc.
+//
+// the cached profile only decides what the layout looks like while supabase answers.
+// access always comes from the supabase check below and from row level security,
+// so pages must wait for initPage before showing data or wiring up actions
 
 import { supabase } from "../lib/supabase.js";
-import { renderSidebar } from "./sidebar.js";
+import { renderSidebar, updateSidebar } from "./sidebar.js";
 import { renderTopbar } from "./topbar.js";
+import { readCachedProfile, cacheProfile, clearCachedProfile, profileChanged } from "./profile-cache.js";
 
 // the sign in page is the root index.html
 const SIGN_IN_PAGE = "/";
@@ -19,46 +29,85 @@ const HOME_BY_ROLE = {
     staff: "/pages/dashboard.html",
 };
 
+// what's in the cache right now, for pages that draw a name (the dashboard greeting) before the check finishes
+export const cachedProfile = () => readCachedProfile();
+
+function goToSignIn() {
+    clearCachedProfile();
+    window.location.replace(SIGN_IN_PAGE);
+}
+
 async function signOut() {
+    clearCachedProfile();
     await supabase.auth.signOut();
     window.location.replace(SIGN_IN_PAGE);
 }
 
-function showAccessDenied(role) {
-    const main = document.querySelector("main") ?? document.body;
-    main.innerHTML = `
-        <div class="min-h-[60vh] flex items-center justify-center p-6">
-            <div class="card p-8 max-w-sm text-center">
-                <h1 class="font-display text-xl font-bold text-ink">Access denied</h1>
-                <p class="mt-2 text-sm text-muted">You don't have permission to view this page.</p>
-                <a href="${HOME_BY_ROLE[role] ?? SIGN_IN_PAGE}" class="btn btn-primary mt-6">Back to dashboard</a>
-            </div>
-        </div>`;
+// signing out in another tab (supabase tells every tab) also clears this tab's cache
+supabase.auth.onAuthStateChange((event) => {
+    if (event === "SIGNED_OUT") clearCachedProfile();
+});
+
+// someone without access to this page goes back to their own dashboard
+// replace() so the back button doesn't bring them here again; the page's data is never drawn,
+// and row level security still decides what supabase would send
+function leavePage(role) {
+    window.location.replace(HOME_BY_ROLE[role] ?? SIGN_IN_PAGE);
 }
 
 /**
+ * draws the layout now, then checks the login with supabase
+ * everything before the first await runs as soon as this is called, so the layout never waits for the network
  * @param {object} options
  * @param {string} options.active - sidebar key for this page
  * @param {boolean} [options.adminOnly] - true for reports, parts alerts, staff management, etc.
  * @returns {Promise<{ user: object, profile: object } | null>} null if the page should stop loading
  */
 export async function initPage({ active, adminOnly = false } = {}) {
-    // getUser checks the session with supabase, not just local storage
-    const {
-        data: { user },
-        error: userError,
-    } = await supabase.auth.getUser();
+    const cached = readCachedProfile();
 
-    if (userError || !user) {
-        window.location.replace(SIGN_IN_PAGE);
+    renderSidebar({
+        active,
+        role: cached?.role ?? null,
+        name: cached?.full_name ?? "",
+        onSignOut: signOut,
+    });
+    renderTopbar();
+
+    // show the page content just before the next frame is painted: by then the page script has run
+    // its synchronous start (skeletons in place), but this doesn't wait for the login check
+    requestAnimationFrame(() => {
+        document.querySelectorAll("[data-page-loading]").forEach((el) => el.removeAttribute("data-page-loading"));
+    });
+
+    // reads the session saved in this browser (no network unless the token needs refreshing)
+    const {
+        data: { session },
+    } = await supabase.auth.getSession();
+
+    if (!session) {
+        goToSignIn();
         return null;
     }
 
-    const { data: profile, error: profileError } = await supabase
-        .from("profiles")
-        .select("profile_id, full_name, email, role, is_active, must_set_password")
-        .eq("profile_id", user.id)
-        .single();
+    // getUser checks the session with supabase, not just local storage;
+    // the profile loads at the same time instead of waiting for it
+    const [userResult, profileResult] = await Promise.all([
+        supabase.auth.getUser(),
+        supabase
+            .from("profiles")
+            .select("profile_id, full_name, email, role, is_active, must_set_password")
+            .eq("profile_id", session.user.id)
+            .single(),
+    ]);
+
+    const user = userResult.data?.user;
+    if (userResult.error || !user || user.id !== session.user.id) {
+        goToSignIn();
+        return null;
+    }
+
+    const { data: profile, error: profileError } = profileResult;
 
     // same checks login.js does: no profile, not activated yet, or deactivated
     if (
@@ -71,16 +120,15 @@ export async function initPage({ active, adminOnly = false } = {}) {
         return null;
     }
 
-    renderSidebar({
-        active,
-        role: profile.role,
-        name: profile.full_name,
-        onSignOut: signOut,
-    });
-    renderTopbar();
+    // the name or role changed since it was cached (or nothing was cached): save it and redraw the sidebar
+    if (profileChanged(cached, profile)) {
+        cacheProfile(profile);
+        updateSidebar({ active, role: profile.role, name: profile.full_name });
+    }
 
+    // the real role decides this, never the cached one
     if (adminOnly && profile.role !== "admin") {
-        showAccessDenied(profile.role);
+        leavePage(profile.role);
         return null;
     }
 

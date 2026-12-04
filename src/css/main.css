@@ -220,6 +220,19 @@ body {
     @apply text-status-delivered bg-status-delivered/10 border-status-delivered/40;
 }
 
+/* loading placeholder: a pulsing block, sized with w-* and h-* where it's used
+   uses the theme's line colour (not a fixed grey) so it shows up in dark and light mode
+   skeleton.js builds the common shapes (table rows, cards, text lines) from this */
+@utility skeleton {
+    @apply block rounded-md bg-line animate-pulse;
+}
+
+/* page content stays hidden (but keeps its space) until the page script has drawn its skeletons,
+   so the first frame you see already has the final layout; page.js removes this on the next frame */
+[data-page-loading] {
+    visibility: hidden;
+}
+
 /* plate number badge */
 @utility plate {
     @apply font-mono text-xs font-semibold tracking-wider px-2 py-1 rounded bg-raised border border-line-strong text-ink;

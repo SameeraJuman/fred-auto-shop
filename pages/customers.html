@@ -6,18 +6,22 @@
     <title>Customers - Fred's Auto Electrical</title>
     <link rel="stylesheet" href="/src/css/main.css" />
 </head>
-<body>
+<body class="md:pl-16">
     <!-- the sidebar and top bar are added by src/js/shared/page.js -->
+    <!-- holds the top bar's space (and md:pl-16 on body the sidebar's) so the page doesn't jump when they arrive -->
+    <header id="topbar" class="sticky top-0 z-30 h-16 bg-surface/90 border-b border-line"></header>
 
     <div class="flex flex-col">
 
-    <main class="flex-1 p-6 space-y-5">
+    <!-- data-page-loading: hidden until the page script has drawn its skeletons (see page.js) -->
+
+    <main data-page-loading class="flex-1 p-6 space-y-5">
 
         <!-- page heading -->
         <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
                 <h1 class="font-display text-3xl font-bold tracking-wider">CUSTOMERS</h1>
-                <p id="total-count" class="text-sm text-muted mt-1"></p>
+                <p id="total-count" class="text-sm text-muted mt-1">&nbsp;</p>
             </div>
             <div class="flex items-center gap-2">
                 <!-- export: print / pdf or csv of whatever the table is showing -->

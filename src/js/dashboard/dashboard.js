@@ -3,7 +3,8 @@
 // new jobs and job details reuse the jobs page's modal and drawer, so they work the same everywhere
 
 import { supabase } from "../lib/supabase.js";
-import { initPage } from "../shared/page.js";
+import { initPage, cachedProfile } from "../shared/page.js";
+import { skeletonBlock, skeletonCards, skeletonRows, doneLoading } from "../shared/skeleton.js";
 import { matchesShortcut, shortcutLabel, shortcutAria } from "../shared/shortcuts.js";
 import { initNewJobModal, openNewJobModal } from "../jobs/new-job-modal.js";
 import { initJobDrawer, openJobDrawer, isJobDrawerOpen } from "../jobs/job-drawer.js";
@@ -92,6 +93,7 @@ let appointments = []; // today's only
 let parts = [];        // admin page only
 let searchTerm = "";
 let appointmentFilter = "all"; // 'all', 'pending' or 'done'
+let isLoaded = false; // the lists stay as skeletons until the first load finishes, so empty states never flash
 
 const $ = (id) => document.getElementById(id);
 
@@ -155,18 +157,55 @@ async function loadParts() {
     parts = data;
 }
 
-// loads everything; one part failing doesn't stop the others from showing
-async function refresh() {
+// loads everything at once; returns how many parts failed so one failing doesn't stop the others from showing
+async function loadAll() {
     const loaders = [loadJobs(), loadAppointments()];
     if (isAdminPage) loaders.push(loadParts());
 
     const results = await Promise.allSettled(loaders);
     const failed = results.filter((r) => r.status === "rejected");
-
     failed.forEach((r) => console.error("Dashboard load error:", r.reason));
-    showError(failed.length ? "Some dashboard data couldn't load. Refresh the page to try again." : "");
+    return failed.length;
+}
 
+function showLoadResult(failedCount) {
+    isLoaded = true;
+    showError(failedCount ? "Some dashboard data couldn't load. Refresh the page to try again." : "");
     render();
+}
+
+// reload after a new job, appointment or customer is saved
+async function refresh() {
+    showLoadResult(await loadAll());
+}
+
+// ---------- loading placeholders ----------
+
+// "Good evening, Kyle", or a placeholder where the name goes when we don't know it yet
+function renderGreeting(fullName) {
+    const hour = new Date().getHours();
+    const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+
+    if (fullName === undefined) {
+        $("greeting").innerHTML = `${greeting}, ${skeletonBlock("h-7 w-28", { inline: true })}`;
+        return;
+    }
+    const firstName = (fullName || "there").trim().split(/\s+/)[0];
+    $("greeting").textContent = `${greeting}, ${firstName}`;
+}
+
+// skeletons in every list and table until the first load finishes
+// (the stat numbers and badges start as skeletons in the html)
+function showSkeletons() {
+    renderFilterButtons();
+    $("appointments-list").innerHTML = skeletonCards(3, { tile: "w-20 h-8" });
+    $("attention-list").innerHTML = skeletonCards(3);
+    if (isAdminPage) $("parts-list").innerHTML = skeletonCards(3);
+    skeletonRows($("recent-jobs-body"), {
+        rows: RECENT_JOBS,
+        // problem, customer & vehicle (two lines tall, like the real rows), status pill, updated, arrow
+        columns: { 0: "h-4 w-5/6", 1: "h-[50px] w-44", 2: "h-6 w-28 rounded-full", 3: "h-4 w-20", 4: "size-4" },
+    });
 }
 
 // ---------- search ----------
@@ -196,13 +235,17 @@ function renderSummary() {
 }
 
 // ---------- today's appointments ----------
-function renderAppointments() {
-    // filter buttons
+function renderFilterButtons() {
     document.querySelectorAll(".appt-filter").forEach((btn) => {
         const selected = btn.dataset.apptFilter === appointmentFilter;
         btn.className = "appt-filter px-3 py-1 rounded-md transition " +
             (selected ? "bg-accent text-neutral-950" : "text-muted hover:text-ink");
     });
+}
+
+function renderAppointments() {
+    renderFilterButtons();
+    if (!isLoaded) return;
 
     const list = appointments.filter(matchesSearch).filter((a) => {
         if (appointmentFilter === "pending") return !CLOSED_APPOINTMENTS.includes(a.status);
@@ -290,6 +333,7 @@ function renderParts() {
 // ---------- recent jobs ----------
 function renderRecentJobs() {
     const list = jobs.filter(matchesSearch).slice(0, RECENT_JOBS);
+    doneLoading($("recent-jobs-body"));
 
     $("recent-jobs-body").innerHTML = list.length
         ? list.map((j) => `
@@ -310,6 +354,7 @@ function renderRecentJobs() {
 
 // ---------- draw everything ----------
 function render() {
+    if (!isLoaded) return;
     renderSummary();
     renderAppointments();
     renderAttention();
@@ -376,15 +421,21 @@ function setupEvents() {
 
 // ---------- start ----------
 async function main() {
-    // checks the login, loads the profile and draws the sidebar
-    const page = await initPage({ active: "dashboard", adminOnly: isAdminPage });
+    // draws the sidebar now (from the cached profile) and checks the login in the background
+    const pageReady = initPage({ active: "dashboard", adminOnly: isAdminPage });
+
+    // greeting from the cached name straight away (a placeholder if there isn't one yet), plus skeletons
+    renderGreeting(cachedProfile()?.full_name);
+    showSkeletons();
+
+    // the data loads while the login is checked; row level security still decides what comes back
+    const loading = loadAll();
+
+    const page = await pageReady;
     if (!page) return;
 
-    // greeting with the user's first name
-    const hour = new Date().getHours();
-    const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
-    const firstName = (page.profile.full_name || "there").trim().split(/\s+/)[0];
-    $("greeting").textContent = `${greeting}, ${firstName}`;
+    // the real name, in case it changed since it was cached
+    renderGreeting(page.profile.full_name);
 
     // the same new job modal and job drawer as the jobs page; reload the dashboard after changes
     initNewJobModal({ userId: page.user.id, onCreated: refresh });
@@ -392,7 +443,7 @@ async function main() {
     initQuickAddModal({ userId: page.user.id, onCreated: refresh });
 
     setupEvents();
-    await refresh();
+    showLoadResult(await loading);
 }
 
 main();

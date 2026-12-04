@@ -1,5 +1,6 @@
 import { supabase } from "../lib/supabase.js";
 import { initPage } from "../shared/page.js";
+import { skeletonBlock, skeletonChips, skeletonRows, doneLoading } from "../shared/skeleton.js";
 import { initNewJobModal, openNewJobModal } from "./new-job-modal.js";
 import { initJobDrawer, openJobDrawer, isJobDrawerOpen } from "./job-drawer.js";
 
@@ -26,6 +27,7 @@ let jobs = [];
 let view = "active";      // 'active' or 'delivered'
 let statusFilter = "all"; // 'all' or a status key
 let currentPage = 1;
+let isLoaded = false; // nothing is drawn from `jobs` until the first load finishes, so empty states never flash
 
 // page elements
 const body = document.getElementById("jobs-body");
@@ -54,12 +56,35 @@ function escapeHtml(text) {
 
 // one row of the table spanning every column, used for loading and error messages
 function showMessageRow(html) {
+    doneLoading(body);
     body.innerHTML = `<tr><td colspan="5" class="p-8 text-center text-muted">${html}</td></tr>`;
     noResults.classList.add("hidden");
 }
 
+// placeholders in the same spots as the real content, so nothing moves when it arrives
+function showSkeletons() {
+    totalCount.innerHTML = skeletonBlock("h-3.5 w-16", { inline: true });
+    document.querySelectorAll(".view-btn").forEach((btn) => {
+        btn.className = "view-btn px-3 py-1.5 rounded-md text-muted";
+        btn.innerHTML = `${btn.dataset.view === "active" ? "Active" : "Delivered"} ${skeletonBlock("h-3 w-6", { inline: true })}`;
+    });
+    chipsBox.innerHTML = skeletonChips(6, "h-[30px] w-28");
+    showTableSkeleton();
+    showingText.innerHTML = skeletonBlock("h-4 w-32");
+    pagination.innerHTML = skeletonBlock("h-10 w-40 rounded-none");
+}
+
+function showTableSkeleton() {
+    noResults.classList.add("hidden");
+    skeletonRows(body, {
+        rows: PAGE_SIZE,
+        // problem, customer, vehicle (+ plate), status pill, arrow
+        columns: { 0: "h-4 w-5/6", 2: "h-6 w-48", 3: "h-6 w-28 rounded-full", 4: "size-4" },
+    });
+}
+
 async function loadJobs() {
-    showMessageRow("Loading jobs...");
+    showTableSkeleton();
 
     // customers and vehicles are joined through the foreign keys on jobs
     const { data, error } = await supabase
@@ -95,11 +120,13 @@ async function loadJobs() {
         plate: row.vehicles?.plate_number ?? "",
     }));
 
+    isLoaded = true;
     return true;
 }
 
 // ---------- active / delivered switch ----------
 function renderToggle() {
+    if (!isLoaded) return;
     document.querySelectorAll(".view-btn").forEach((btn) => {
         const isActive = btn.dataset.view === view;
         const count = btn.dataset.view === "active" ? activeJobs().length : deliveredJobs().length;
@@ -112,6 +139,7 @@ function renderToggle() {
 
 // ---------- status chips ----------
 function renderChips() {
+    if (!isLoaded) return;
     // chips only make sense on the active view
     chipsBox.classList.toggle("hidden", view === "delivered");
     const list = activeJobs();
@@ -134,6 +162,8 @@ function renderChips() {
 
 // ---------- table ----------
 function renderTable() {
+    if (!isLoaded) return;
+    doneLoading(body);
     const term = search.value.toLowerCase().trim();
     const base = view === "active" ? activeJobs() : deliveredJobs();
 
@@ -227,6 +257,7 @@ function renderFooter(total, start, shown, totalPages) {
 
 // ---------- draw everything ----------
 function renderAll() {
+    if (!isLoaded) return;
     totalCount.textContent = `${view === "active" ? activeJobs().length : deliveredJobs().length} total`;
     renderToggle();
     renderChips();
@@ -300,8 +331,14 @@ function setupNewJobShortcut() {
 
 // ---------- start ----------
 async function main() {
-    // checks the login, loads the profile and draws the sidebar
-    const page = await initPage({ active: "jobs" });
+    // draws the sidebar now (from the cached profile) and checks the login in the background
+    const pageReady = initPage({ active: "jobs" });
+    showSkeletons();
+
+    // the jobs load while the login is checked; row level security still decides what comes back
+    const loading = loadJobs();
+
+    const page = await pageReady;
     if (!page) return;
 
     setupEvents();
@@ -336,7 +373,7 @@ async function main() {
         openJobDrawer(linkedJob);
     }
 
-    if (await loadJobs()) renderAll();
+    if (await loading) renderAll();
 }
 
 main();

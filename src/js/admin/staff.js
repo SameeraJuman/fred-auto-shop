@@ -3,6 +3,7 @@
 
 import { supabase } from "../lib/supabase.js";
 import { initPage } from "../shared/page.js";
+import { skeletonChips, skeletonRows, doneLoading } from "../shared/skeleton.js";
 import { confirmDialog, isConfirmOpen } from "../shared/confirm-dialog.js";
 import { showToast } from "../shared/toast.js";
 import { setupInviteForm } from "./invite.js";
@@ -71,7 +72,18 @@ const pill = (look) =>
 
 // ---------- loading from supabase ----------
 
+// placeholders for the chips and the table (the count cards start as skeletons in the html)
+function showSkeletons() {
+    $("status-chips").innerHTML = skeletonChips(4, "h-7 w-28");
+    // name (avatar), email, role pill, status pill, added, action button
+    skeletonRows($("staff-body"), {
+        rows: 5,
+        columns: { 0: "h-9 w-44", 1: "h-4 w-48", 2: "h-6 w-20 rounded-full", 3: "h-6 w-24 rounded-full", 4: "h-4 w-24", 5: "h-8 w-24 rounded-lg" },
+    });
+}
+
 function showMessageRow(text) {
+    doneLoading($("staff-body"));
     $("staff-body").innerHTML = `<tr><td colspan="6" class="p-8 text-center text-muted">${text}</td></tr>`;
 }
 
@@ -86,6 +98,8 @@ async function loadStaff() {
         $("staff-error").textContent = "Couldn't load the staff list. Refresh the page to try again.";
         $("staff-error").classList.remove("hidden");
         showMessageRow("No staff to show.");
+        ["active", "invited", "deactivated", "all"].forEach((key) => ($(`count-${key}`).textContent = "—"));
+        $("status-chips").innerHTML = "";
         return false;
     }
 
@@ -142,6 +156,7 @@ function renderTable() {
         return;
     }
 
+    doneLoading($("staff-body"));
     $("staff-body").innerHTML = list
         .map((p) => `
       <tr class="odd:bg-row even:bg-row-alt">
@@ -368,14 +383,21 @@ function setupEvents() {
 
 // ---------- start ----------
 async function main() {
-    // checks the login, loads the profile and draws the sidebar
-    const page = await initPage({ active: "staff", adminOnly: true });
+    // draws the sidebar now (from the cached profile) and checks the login in the background
+    const pageReady = initPage({ active: "staff", adminOnly: true });
+    showSkeletons();
+
+    // the roster loads while the login is checked; row level security still decides what comes back,
+    // and nothing is drawn until the check says this is an admin
+    const loading = loadStaff();
+
+    const page = await pageReady;
     if (!page) return;
 
     me = page.profile;
     setupEvents();
 
-    if (await loadStaff()) renderAll();
+    if (await loading) renderAll();
 }
 
 main();

@@ -4,6 +4,7 @@
 
 import { supabase } from "../lib/supabase.js";
 import { initPage } from "../shared/page.js";
+import { skeletonBlock, skeletonRows, doneLoading } from "../shared/skeleton.js";
 import { showToast } from "../shared/toast.js";
 // missed appointments are rescheduled with the appointments page's own box, which books a new
 // appointment (and its google calendar event) and leaves the missed row in the report
@@ -306,6 +307,7 @@ function renderChart(range, completed) {
 // ---------- status breakdown ----------
 
 function renderStatusBreakdown(rows) {
+    $("status-donut").classList.remove("animate-pulse");
     const counts = Object.fromEntries(rows.map((r) => [r.status, r.job_count]));
     const total = rows.reduce((sum, r) => sum + r.job_count, 0);
     $("status-total").textContent = total;
@@ -337,6 +339,7 @@ function renderStatusBreakdown(rows) {
 // ---------- tables ----------
 
 function messageRow(bodyId, cols, text) {
+    doneLoading($(bodyId));
     $(bodyId).innerHTML = `<tr><td colspan="${cols}" class="p-8 text-center text-muted">${text}</td></tr>`;
 }
 
@@ -349,6 +352,7 @@ function renderSales(rows, total) {
         return;
     }
 
+    doneLoading($("sales-body"));
     $("sales-body").innerHTML = rows
         .map((s) => {
             const job = s.jobs;
@@ -494,6 +498,7 @@ function renderMissed(rows) {
         return;
     }
 
+    doneLoading($("missed-body"));
     $("missed-body").innerHTML = rows
         .map((a) => `
         <tr class="odd:bg-row even:bg-row-alt">
@@ -520,6 +525,72 @@ function renderMissed(rows) {
         .join("");
 }
 
+// ---------- loading placeholders ----------
+
+const inlineSkeleton = (size) => skeletonBlock(size, { inline: true });
+
+// heights for the placeholder bars, so the chart skeleton looks like a chart
+const BAR_HEIGHTS = [35, 60, 45, 75, 30, 55, 40, 65, 50, 70];
+
+// every card, chart and table back to placeholders; runs on the first load and when the period changes
+function showSkeletons(range) {
+    ["completed", "customers", "turnaround", "missed"].forEach((key) => ($(`stat-${key}`).innerHTML = inlineSkeleton("h-8 w-12")));
+    $("stat-revenue").innerHTML = inlineSkeleton("h-7 w-32");
+    ["completed", "customers", "turnaround", "missed", "revenue"].forEach((key) => {
+        const note = $(`change-${key}`);
+        note.className = "mt-auto pt-3 border-t border-line text-[11px] text-muted";
+        note.innerHTML = inlineSkeleton("h-3 w-28");
+    });
+
+    // one bar per day / month, the same as the real chart
+    $("chart-summary").innerHTML = inlineSkeleton("h-3 w-44");
+    $("jobs-chart").innerHTML = bucketsFor(range)
+        .map((_, i) => `
+        <div class="flex-1 min-w-0 h-full flex flex-col items-center justify-end gap-1" aria-hidden="true">
+            <span class="h-[15px]"></span>
+            <span class="skeleton w-full max-w-10 rounded-b-none" style="height: ${BAR_HEIGHTS[i % BAR_HEIGHTS.length] * 0.8}%"></span>
+            <span class="h-3"></span>
+        </div>`)
+        .join("");
+
+    $("status-donut").style.background = "";
+    $("status-donut").classList.add("animate-pulse");
+    $("status-total").innerHTML = inlineSkeleton("h-6 w-10");
+    $("status-list").innerHTML = Object.keys(statuses)
+        .map(() => `<li class="flex items-center justify-between gap-2" aria-hidden="true">${skeletonBlock("h-[26px] w-28 rounded-full")}${skeletonBlock("h-3 w-12")}</li>`)
+        .join("");
+
+    $("sales-total").innerHTML = inlineSkeleton("h-3 w-16");
+    $("sales-count").innerHTML = inlineSkeleton("h-3 w-10");
+    // date, job, customer, vehicle (+ plate), amount, receipt
+    skeletonRows($("sales-body"), { rows: 5, columns: { 1: "h-4 w-16", 3: "h-6 w-48", 4: "h-4 w-28", 5: "h-3 w-8" } });
+    $("revenue-chart").innerHTML = `<span class="skeleton absolute inset-0" aria-hidden="true"></span>`;
+    $("revenue-labels").innerHTML = "";
+
+    $("missed-summary").innerHTML = inlineSkeleton("h-3 w-16");
+    // customer (name + phone), booked for, service (+ vehicle), two buttons
+    skeletonRows($("missed-body"), { rows: 3, columns: { 0: "h-9 w-40", 2: "h-9 w-48", 3: "h-8 w-56 rounded-lg" } });
+}
+
+// the report failed to load: no placeholders left pulsing (the error box says what to do)
+function showLoadFailed() {
+    ["completed", "customers", "turnaround", "missed", "revenue"].forEach((key) => {
+        $(`stat-${key}`).textContent = "—";
+        $(`change-${key}`).innerHTML = "&nbsp;";
+    });
+    $("chart-summary").textContent = "";
+    $("jobs-chart").innerHTML = "";
+    $("status-donut").classList.remove("animate-pulse");
+    $("status-total").textContent = "—";
+    $("status-list").innerHTML = "";
+    $("sales-total").textContent = "—";
+    $("sales-count").textContent = "—";
+    $("revenue-chart").innerHTML = "";
+    $("missed-summary").textContent = "";
+    messageRow("sales-body", 6, "No sales to show.");
+    messageRow("missed-body", 4, "No appointments to show.");
+}
+
 // ---------- putting it together ----------
 
 function renderPeriodTabs() {
@@ -534,7 +605,8 @@ function renderPeriodTabs() {
     });
 }
 
-async function refresh() {
+// allowed: the first load starts before the login check finishes, and only draws once it resolves to true
+async function refresh(allowed = true) {
     const thisLoad = ++loadCount;
     const range = rangeFor(anchor, period);
     const prev = previousRange(range, period);
@@ -543,15 +615,16 @@ async function refresh() {
     $("period-label").textContent = periodLabel(range);
     // can't go past the period we're in now
     $("next-btn").disabled = range.end > new Date();
+    showSkeletons(range);
 
     const data = await loadReport(range, prev);
     if (thisLoad !== loadCount) return; // the user picked another period while this was loading
 
     if (!data) {
+        if (!(await allowed)) return;
         $("report-error").textContent = "Couldn't load the report. Refresh the page to try again.";
         $("report-error").classList.remove("hidden");
-        messageRow("sales-body", 6, "No sales to show.");
-        messageRow("missed-body", 4, "No appointments to show.");
+        showLoadFailed();
         return;
     }
     $("report-error").classList.add("hidden");
@@ -587,6 +660,8 @@ async function refresh() {
 
     [sales, rebooked] = await Promise.all([attachReceiptUrls(paid.now), loadRebooked(now.missed)]);
     if (thisLoad !== loadCount) return;
+    // nothing is drawn until the login check says this is an admin
+    if (!(await allowed) || thisLoad !== loadCount) return;
     missedRows = now.missed;
 
     renderStats(now, before);
@@ -707,7 +782,15 @@ function setupExportMenu() {
 // ---------- start ----------
 
 async function main() {
-    const page = await initPage({ active: "reports", adminOnly: true });
+    // draws the sidebar now (from the cached profile) and checks the login in the background
+    const pageReady = initPage({ active: "reports", adminOnly: true });
+    setSalesView(salesView);
+
+    // the report loads while the login is checked (row level security still decides what comes back)
+    // and is only drawn once the check passes
+    const firstLoad = refresh(pageReady.then(Boolean));
+
+    const page = await pageReady;
     if (!page) return;
     me = page.profile;
 
@@ -730,10 +813,9 @@ async function main() {
     document.querySelectorAll("#sales-views [data-view]").forEach((btn) =>
         btn.addEventListener("click", () => setSalesView(btn.dataset.view)),
     );
-    setSalesView(salesView);
     setupReschedule();
 
-    await refresh();
+    await firstLoad;
 }
 
 main();

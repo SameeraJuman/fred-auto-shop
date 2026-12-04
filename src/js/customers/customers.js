@@ -1,5 +1,6 @@
 import { supabase } from "../lib/supabase.js";
-import { initPage } from "../shared/page.js";
+import { initPage, cachedProfile } from "../shared/page.js";
+import { skeletonBlock, skeletonRows, doneLoading } from "../shared/skeleton.js";
 import { openCustomerModal, deleteCustomer } from "./modals.js";
 import { printCustomerList } from "./print-history.js";
 import { escapeHtml, initials, avatarClass, formatDate, vehicleName, roleLabel } from "./utils.js";
@@ -21,8 +22,11 @@ const SORTS = [
 // filled from supabase in loadCustomers()
 let customers = [];
 
-// set from the logged in profile in main()
+// set from the logged in profile in main(), never from the cache
 let isAdmin = false;
+
+// nothing is drawn from `customers` until the first load finishes, so empty states never flash
+let isLoaded = false;
 
 // what the user has picked
 let view = "all"; // 'all' or 'multiple' (more than one job)
@@ -52,12 +56,45 @@ const icons = {
 
 // one row of the table spanning every column, used for loading and error messages
 function showMessageRow(html) {
+    doneLoading(body);
     body.innerHTML = `<tr><td colspan="8" class="p-8 text-center text-muted">${html}</td></tr>`;
     noResults.classList.add("hidden");
 }
 
+// ---------- loading placeholders ----------
+
+// shows or hides the admin only column and filter
+// the cached role is only used for this before the login check, so the skeleton has the right columns
+function showAdminLayout(admin) {
+    $("creator-dropdown").classList.toggle("hidden", !admin);
+    document.querySelectorAll(".admin-only").forEach((el) => el.classList.toggle("hidden", !admin));
+}
+
+function showTableSkeleton() {
+    noResults.classList.add("hidden");
+    // customer (avatar + two lines) sets the row height; the vehicles column is wider
+    skeletonRows(body, {
+        rows: PAGE_SIZE,
+        cell: "px-6 py-4",
+        bar: "h-3",
+        columns: { 0: "h-9 w-48", 3: "h-3 w-4", 4: "h-3 w-4", 5: "h-3 w-40" },
+    });
+}
+
+function showSkeletons() {
+    $("total-count").innerHTML = skeletonBlock("h-3.5 w-16", { inline: true });
+    document.querySelectorAll(".view-btn").forEach((btn) => {
+        btn.className = "view-btn px-3 py-1.5 rounded-md font-medium text-muted";
+        btn.innerHTML = `${btn.dataset.view === "all" ? "All" : "Multiple Jobs"} ${skeletonBlock("h-3 w-6", { inline: true })}`;
+    });
+    renderSortMenu(); // doesn't need any data
+    showTableSkeleton();
+    $("showing-text").innerHTML = skeletonBlock("h-4 w-32");
+    $("pagination").innerHTML = skeletonBlock("h-10 w-40 rounded-none");
+}
+
 async function loadCustomers() {
-    showMessageRow("Loading customers...");
+    showTableSkeleton();
 
     // vehicles, jobs and the creator's profile are joined through their foreign keys
     const { data, error } = await supabase
@@ -98,6 +135,7 @@ async function loadCustomers() {
         jobCount: row.jobs?.length ?? 0,
     }));
 
+    isLoaded = true;
     return true;
 }
 
@@ -178,7 +216,7 @@ function renderSortMenu() {
 const creatorText = (name, role) => `${escapeHtml(name)} <span class="text-muted">(${roleLabel(role)})</span>`;
 
 function renderCreatorMenu() {
-    if (!isAdmin) return;
+    if (!isAdmin || !isLoaded) return;
 
     // everyone who has created a customer, in name order
     const people = new Map();
@@ -210,6 +248,7 @@ function renderCreatorMenu() {
 // ---------- all / multiple jobs toggle ----------
 
 function renderToggle() {
+    if (!isLoaded) return;
     const multiple = customers.filter((c) => c.jobCount > 1).length;
     document.querySelectorAll(".view-btn").forEach((btn) => {
         const isActive = btn.dataset.view === view;
@@ -242,6 +281,8 @@ function actionCell(c) {
 }
 
 function renderTable() {
+    if (!isLoaded) return;
+    doneLoading(body);
     const filtered = getFiltered();
 
     const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
@@ -398,6 +439,7 @@ function printList() {
 // ---------- draw everything ----------
 
 function renderAll() {
+    if (!isLoaded) return;
     $("total-count").textContent = `${customers.length} total`;
     renderToggle();
     renderSortMenu();
@@ -523,16 +565,26 @@ function setupEvents() {
 // ---------- start ----------
 
 async function main() {
-    const page = await initPage({ active: "customers" });
+    // draws the sidebar now (from the cached profile) and checks the login in the background
+    const pageReady = initPage({ active: "customers" });
+    const cachedAdmin = cachedProfile()?.role === "admin";
+    showAdminLayout(cachedAdmin);
+    showSkeletons();
+
+    // the customers load while the login is checked; row level security still decides what comes back
+    const loading = loadCustomers();
+
+    const page = await pageReady;
     if (!page) return;
 
-    // created by column, filter and the delete menu are admin only
+    // created by column, filter and the delete menu are admin only (the real role, not the cached one)
     isAdmin = page.profile.role === "admin";
-    $("creator-dropdown").classList.toggle("hidden", !isAdmin);
-    document.querySelectorAll(".admin-only").forEach((el) => el.classList.toggle("hidden", !isAdmin));
+    showAdminLayout(isAdmin);
+    // the role changed since it was cached and the skeleton is still up: redraw it with the right columns
+    if (isAdmin !== cachedAdmin && body.hasAttribute("aria-busy")) showTableSkeleton();
 
     setupEvents();
-    await reload();
+    if (await loading) renderAll();
 }
 
 main();

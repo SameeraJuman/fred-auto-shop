@@ -1,4 +1,5 @@
 import { supabase } from "../lib/supabase.js";
+import { clearCachedProfile } from "../shared/profile-cache.js";
 
 const form = document.getElementById("password-form");
 const newPassword = document.getElementById("new-password");
@@ -117,6 +118,7 @@ form.addEventListener("submit", async (event) => {
         showMessage("Password saved! Taking you to sign in...", true);
 
         // sign out so they sign in fresh with the new password
+        clearCachedProfile();
         const { error: signOutError } = await supabase.auth.signOut({
             scope: "local",
         });

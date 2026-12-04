@@ -3,6 +3,7 @@
 
 import { supabase } from "../lib/supabase.js";
 import { initPage } from "../shared/page.js";
+import { skeletonBlock } from "../shared/skeleton.js";
 import { showToast } from "../shared/toast.js";
 import { confirmDialog, isConfirmOpen } from "../shared/confirm-dialog.js";
 import {
@@ -29,6 +30,7 @@ const state = {
     tab: "upcoming",    // "upcoming", "past" or "all"
     status: null,       // status filter, null shows every status
     userId: null,
+    loading: true,      // true until the first load finishes, so the counts and empty states don't flash
 };
 
 const $ = (id) => document.getElementById(id);
@@ -62,8 +64,8 @@ function inPeriod(appointment) {
 }
 
 // ---------- loading ----------
-async function loadAppointments() {
-    const { data, error } = await supabase
+function fetchAppointments() {
+    return supabase
         .from("appointments")
         .select(`
             *,
@@ -72,20 +74,31 @@ async function loadAppointments() {
             profiles ( full_name )
         `)
         .order("appointment_datetime", { ascending: true });
+}
+
+// pending lets the first load start before the login check finishes; later reloads fetch fresh
+async function loadAppointments(pending = fetchAppointments()) {
+    const { data, error } = await pending;
 
     if (error) {
         console.error("Could not load appointments:", error);
-        $("appointment-list").innerHTML = `
+        // shown in both views, so the calendar isn't left showing placeholders
+        const message = `
             <div class="card p-8 text-center space-y-3">
                 <p class="text-sm font-semibold">Couldn't load appointments</p>
                 <p class="text-xs text-muted">Check your connection and try again.</p>
-                <button type="button" id="retry" class="btn btn-secondary text-xs">Retry</button>
+                <button type="button" data-retry class="btn btn-secondary text-xs">Retry</button>
             </div>`;
-        $("retry").addEventListener("click", loadAppointments);
+        for (const box of [$("appointment-list"), $("appointment-calendar")]) {
+            box.removeAttribute("aria-busy");
+            box.innerHTML = message;
+            box.querySelector("[data-retry]").addEventListener("click", () => loadAppointments());
+        }
         return;
     }
 
     state.appointments = data ?? [];
+    state.loading = false;
     render();
 
     // keep the drawer in step if it's showing one of these
@@ -166,6 +179,7 @@ async function toggleReminder(appointment) {
 
 // ---------- heading counts and period ----------
 function renderCounts() {
+    if (state.loading) return; // the html starts with skeletons here
     const today = new Date();
     const [start, end] = periodBounds();
     const containsToday = today >= start && today < end;
@@ -341,7 +355,34 @@ function card(appointment) {
         </article>`;
 }
 
+// cards shaped like the real ones: date, name and badges, service, date and vehicle, quick actions
+function listSkeleton() {
+    return Array.from({ length: 4 }, (_, i) => `
+        <div class="card px-4 py-4 flex items-center gap-4" aria-hidden="true">
+            <div class="w-12 shrink-0 flex flex-col items-center gap-1.5">
+                ${skeletonBlock("h-2.5 w-7")}
+                ${skeletonBlock("h-5 w-6")}
+            </div>
+            <div class="min-w-0 flex-1 space-y-2">
+                <div class="flex items-center gap-2">
+                    ${skeletonBlock(`h-4 ${["w-32", "w-40", "w-28", "w-36"][i]}`)}
+                    ${skeletonBlock("h-4 w-20 rounded")}
+                </div>
+                ${skeletonBlock(`h-3 ${["w-48", "w-40", "w-56", "w-44"][i]}`)}
+                ${skeletonBlock("h-3 w-64 max-w-full")}
+            </div>
+            ${skeletonBlock("size-8 shrink-0 rounded-lg")}
+        </div>`).join("");
+}
+
 function renderList() {
+    if (state.loading) {
+        $("appointment-list").setAttribute("aria-busy", "true");
+        $("appointment-list").innerHTML = listSkeleton();
+        return;
+    }
+    $("appointment-list").removeAttribute("aria-busy");
+
     const list = listedAppointments();
 
     if (!list.length) {
@@ -399,6 +440,9 @@ function renderCalendar() {
 
         const limit = tall ? dayAppointments.length : MAX_EVENTS_PER_DAY;
         const shown = dayAppointments.slice(0, limit);
+
+        // still loading: placeholder events the size of real ones, in a varying number per day (shifted each week)
+        const placeholders = state.loading && !outside ? [1, 0, 2, 0, 1, 1, 0][(i + Math.floor(i / 7) * 3) % 7] + (tall ? 1 : 0) : 0;
         const extra = dayAppointments.length - shown.length;
 
         html += `
@@ -414,11 +458,13 @@ function renderCalendar() {
                         ${formatTime(a.appointment_datetime)} · ${escapeHtml(a.customers?.full_name ?? "Appointment")}
                     </button>`).join("")}
                 ${extra > 0 ? `<span class="px-1.5 text-[10px] font-semibold text-muted">+${extra} more</span>` : ""}
+                ${Array.from({ length: placeholders }, () => skeletonBlock("h-[23px] w-full rounded")).join("")}
             </div>`;
     }
 
     html += "</div></div>";
     $("appointment-calendar").innerHTML = html;
+    $("appointment-calendar").toggleAttribute("aria-busy", state.loading);
 }
 
 // ---------- page ----------
@@ -558,7 +604,16 @@ function handleLinks() {
 }
 
 async function init() {
-    const session = await initPage({ active: "appointments" });
+    // draws the sidebar now (from the cached profile) and checks the login in the background
+    const pageReady = initPage({ active: "appointments" });
+
+    // the controls don't need any data, and the list shows skeletons while state.loading is true
+    render();
+
+    // the appointments load while the login is checked; row level security still decides what comes back
+    const firstLoad = fetchAppointments();
+
+    const session = await pageReady;
     if (!session) return;
     state.userId = session.user.id;
 
@@ -588,8 +643,7 @@ async function init() {
     });
 
     setupEvents();
-    render();
-    await loadAppointments();
+    await loadAppointments(firstLoad);
     handleLinks();
 }
 

@@ -240,9 +240,12 @@ export function renderTopbar() {
             </div>
         </header>`;
 
-    // goes straight after the sidebar so it sits at the top of the page content
+    // pages hold the space with an empty <header id="topbar"> so the content doesn't jump down when this arrives
+    const placeholder = document.getElementById("topbar");
     const sidebar = document.getElementById("sidebar");
-    if (sidebar) sidebar.insertAdjacentHTML("afterend", html);
+    if (placeholder) placeholder.outerHTML = html;
+    // otherwise it goes straight after the sidebar so it sits at the top of the page content
+    else if (sidebar) sidebar.insertAdjacentHTML("afterend", html);
     else document.body.insertAdjacentHTML("afterbegin", html);
 
     startClock();

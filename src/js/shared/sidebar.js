@@ -2,6 +2,7 @@
 // usage:
 //   import { renderSidebar } from "./sidebar.js";
 //   renderSidebar({ active: "jobs", role: "staff", name: "Kyle Osei" });
+//   updateSidebar({ active: "jobs", role: "admin", name: "Kyle Osei" }); // after the profile changes
 
 // small inline icons (material style), so we don't need an icon font
 const ICONS = {
@@ -84,25 +85,79 @@ function navItem(link, active) {
         </a>`;
 }
 
-/**
- * builds the sidebar and puts it at the start of <body>
- * @param {object} options
- * @param {string} options.active - key of the current page (dashboard, jobs, customers, appointments, reports, partsAlerts, staff)
- * @param {"staff"|"admin"} options.role
- * @param {string} options.name - logged in user's full name
- * @param {function} [options.onSignOut] - runs when sign out is clicked
- */
-export function renderSidebar({ active, role = "staff", name = "", onSignOut } = {}) {
+// placeholder link while we don't know the role yet (nothing cached, first load in this tab)
+function navSkeleton() {
+    return `
+        <div class="flex items-center gap-3 px-3 py-2" aria-hidden="true">
+            <span class="skeleton size-[18px] shrink-0 rounded"></span>
+            <span class="skeleton h-3 w-24 ${FADE}"></span>
+        </div>`;
+}
+
+// the links for a role, or placeholders when the role isn't known yet
+function navHtml(role, active) {
+    if (!role) return Array.from({ length: STAFF_LINKS.length }, navSkeleton).join("");
+
     const isAdmin = role === "admin";
     const links = isAdmin ? ADMIN_LINKS : STAFF_LINKS;
-
     const mainLinks = links.map((link) => navItem(link, active)).join("");
-
     const staffSection = isAdmin
         ? `<div class="my-3 border-t border-line"></div>
            ${navItem(ADMIN_STAFF_LINK, active)}`
         : "";
+    return mainLinks + staffSection;
+}
 
+// avatar, name and role, or placeholders when they aren't known yet
+function userHtml(role, name) {
+    if (!role) {
+        return `
+            <span class="skeleton size-9 shrink-0 rounded-full" aria-hidden="true"></span>
+            <div class="min-w-0 space-y-1.5 ${FADE}" aria-hidden="true">
+                <span class="skeleton h-3.5 w-28"></span>
+                <span class="skeleton h-2.5 w-12"></span>
+            </div>`;
+    }
+    return `
+        <span class="size-9 shrink-0 rounded-full bg-accent/15 text-accent text-xs font-bold flex items-center justify-center">
+            ${escapeHtml(getInitials(name))}
+        </span>
+        <div class="min-w-0 ${FADE}">
+            <p class="text-sm font-semibold text-ink truncate">${escapeHtml(name)}</p>
+            <p class="text-[11px] font-bold uppercase tracking-wide text-muted">${role === "admin" ? "Admin" : "Staff"}</p>
+        </div>`;
+}
+
+/**
+ * puts the right links, name and role into a sidebar that's already on the page
+ * page.js calls this when the profile from supabase differs from the cached one
+ * @param {object} options
+ * @param {string} options.active
+ * @param {"staff"|"admin"|null} options.role - null shows placeholders
+ * @param {string} [options.name]
+ */
+export function updateSidebar({ active, role = null, name = "" } = {}) {
+    const sidebar = document.getElementById("sidebar");
+    if (!sidebar) return;
+
+    sidebar.querySelector("[data-sidebar-nav]").innerHTML = navHtml(role, active);
+    sidebar.querySelector("[data-sidebar-user]").innerHTML = userHtml(role, name);
+
+    // the logo goes to the role's dashboard; no link until the role is known
+    const home = sidebar.querySelector("[data-sidebar-home]");
+    if (role) home.href = (role === "admin" ? ADMIN_LINKS : STAFF_LINKS)[0].href;
+    else home.removeAttribute("href");
+}
+
+/**
+ * builds the sidebar and puts it at the start of <body>
+ * @param {object} options
+ * @param {string} options.active - key of the current page (dashboard, jobs, customers, appointments, reports, partsAlerts, staff)
+ * @param {"staff"|"admin"|null} options.role - null (not known yet) shows placeholders
+ * @param {string} options.name - logged in user's full name
+ * @param {function} [options.onSignOut] - runs when sign out is clicked
+ */
+export function renderSidebar({ active, role = null, name = "", onSignOut } = {}) {
     const html = `
         <!-- dark backdrop behind the sidebar on mobile -->
         <div data-sidebar-backdrop class="hidden md:hidden fixed inset-0 z-40 bg-black/60"></div>
@@ -114,7 +169,7 @@ export function renderSidebar({ active, role = "staff", name = "", onSignOut } =
 
             <!-- logo -->
             <div class="flex items-center justify-between px-4 h-16 shrink-0">
-                <a href="${links[0].href}" class="flex items-center gap-2.5">
+                <a data-sidebar-home class="flex items-center gap-2.5">
                     <span class="size-8 shrink-0 rounded-lg bg-accent/15 text-accent flex items-center justify-center">
                         ${icon("logo", "size-[18px]")}
                     </span>
@@ -130,22 +185,12 @@ export function renderSidebar({ active, role = "staff", name = "", onSignOut } =
             </div>
 
             <!-- links -->
-            <nav class="flex-1 overflow-y-auto overflow-x-hidden px-3 py-2 flex flex-col gap-1">
-                ${mainLinks}
-                ${staffSection}
-            </nav>
+            <!-- filled by updateSidebar() -->
+            <nav data-sidebar-nav class="flex-1 overflow-y-auto overflow-x-hidden px-3 py-2 flex flex-col gap-1"></nav>
 
-            <!-- logged in user -->
+            <!-- logged in user, filled by updateSidebar() -->
             <div class="border-t border-line p-3 shrink-0">
-                <div class="flex items-center gap-3 px-2 py-2 rounded-lg bg-raised/60 md:px-0.5 md:group-hover/sidebar:px-2 md:group-focus-within/sidebar:px-2 transition-[padding] duration-200">
-                    <span class="size-9 shrink-0 rounded-full bg-accent/15 text-accent text-xs font-bold flex items-center justify-center">
-                        ${escapeHtml(getInitials(name))}
-                    </span>
-                    <div class="min-w-0 ${FADE}">
-                        <p class="text-sm font-semibold text-ink truncate">${escapeHtml(name)}</p>
-                        <p class="text-[11px] font-bold uppercase tracking-wide text-muted">${isAdmin ? "Admin" : "Staff"}</p>
-                    </div>
-                </div>
+                <div data-sidebar-user class="flex items-center gap-3 px-2 py-2 rounded-lg bg-raised/60 md:px-0.5 md:group-hover/sidebar:px-2 md:group-focus-within/sidebar:px-2 transition-[padding] duration-200"></div>
                 <button type="button" data-sign-out title="Sign Out"
                         class="mt-2 w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-muted hover:bg-red-500/10 hover:text-red-400 transition cursor-pointer">
                     ${icon("signOut")}
@@ -155,9 +200,11 @@ export function renderSidebar({ active, role = "staff", name = "", onSignOut } =
         </aside>`;
 
     document.body.insertAdjacentHTML("afterbegin", html);
+    updateSidebar({ active, role, name });
 
     // push the page content past the collapsed rail on desktop
     // the sidebar expands over the page on hover, so the content doesn't move
+    // (the pages also have this class in their html, so nothing moves when the sidebar arrives)
     document.body.classList.add("md:pl-16");
 
     wireUpMobileToggle();
