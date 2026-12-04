@@ -7,7 +7,7 @@
 //   enableShortcuts() once the login check has passed, with the real role (never the cached one)
 // - escape is handled by each window, menu and drawer itself; it's listed in the help panel
 //
-// keys are written as "n", "/", "?", "g j" (g, then j) or "mod+enter" (ctrl on windows, cmd on a mac)
+// keys are written as "n", "/", "?" or "mod+enter" (ctrl on windows, cmd on a mac)
 //
 // usage (for buttons built in javascript):
 //   import { shortcutHint, shortcutAria } from "../shared/shortcuts.js";
@@ -20,24 +20,10 @@ export const isMac = /mac|iphone|ipad/i.test(platform);
 
 // ---------- the shortcuts ----------
 
-// how long after "g" the second key still counts
-const SEQUENCE_MS = 1000;
-
 // anywhere in the app; adminOnly ones are never shown to or run for staff
 const GLOBAL_SHORTCUTS = [
     { keys: "mod+k", label: "Search customers, jobs and plates", run: openTopbarSearch },
     { keys: "?", label: "Show keyboard shortcuts", run: () => openHelp() },
-];
-
-// "g" then a letter goes to a page; `nav` matches the sidebar's link keys
-export const GO_SHORTCUTS = [
-    { keys: "g d", nav: "dashboard", label: "Go to dashboard", href: (role) => (role === "admin" ? "/pages/admin/" : "/pages/dashboard.html") },
-    { keys: "g j", nav: "jobs", label: "Go to jobs", href: () => "/pages/jobs.html" },
-    { keys: "g c", nav: "customers", label: "Go to customers", href: () => "/pages/customers.html" },
-    { keys: "g a", nav: "appointments", label: "Go to appointments", href: () => "/pages/appointments.html" },
-    { keys: "g p", nav: "partsAlerts", label: "Go to parts alerts", href: () => "/pages/admin/parts.html", adminOnly: true },
-    { keys: "g r", nav: "reports", label: "Go to reports", href: () => "/pages/admin/reports.html", adminOnly: true },
-    { keys: "g s", nav: "staff", label: "Go to staff management", href: () => "/pages/admin/staff.html", adminOnly: true },
 ];
 
 // per page: `target` is clicked, or focused when `focus` is true; `hint` is where the hover hint goes when it isn't the target
@@ -47,6 +33,7 @@ const PAGE_SHORTCUTS = {
         { keys: "/", label: "Search the dashboard", target: "#dashboard-search", focus: true },
         { keys: "n", label: "New job", target: '[data-open="job"]' },
         { keys: "b", label: "New appointment", target: '[data-open="appointment"]' },
+        { keys: "c", label: "Add customer", target: '[data-open="customer"]' },
     ],
     jobs: [
         { keys: "/", label: "Search jobs", target: "#search", focus: true },
@@ -86,17 +73,11 @@ const WINDOW_SHORTCUTS = [
 const KEY_NAMES = { mod: isMac ? "⌘" : "Ctrl", enter: "Enter", esc: "Esc" };
 const keyName = (k) => KEY_NAMES[k] ?? k.toUpperCase();
 
-// each key you press, e.g. ["G", "J"], ["Ctrl+Enter"] or ["⌘Enter"]
-function keyParts(keys) {
-    return keys.split(" ").map((step) => step.split("+").map(keyName).join(isMac && step.startsWith("mod+") ? "" : "+"));
-}
+// e.g. "Ctrl+Enter", "⌘Enter", "⌘K" or "N"
+export const shortcutLabel = (keys) => keys.split("+").map(keyName).join(isMac && keys.startsWith("mod+") ? "" : "+");
 
-// e.g. "Ctrl+Enter", "⌘K", "N" or "G J"
-export const shortcutLabel = (keys) => keyParts(keys).join(" ");
-
-// value for aria-keyshortcuts; sequences like "g j" have no aria form, so they get none
+// value for aria-keyshortcuts
 export function shortcutAria(keys) {
-    if (keys.includes(" ")) return "";
     return keys
         .split("+")
         .map((k) => (k === "mod" ? (isMac ? "Meta" : "Control") : k === "enter" ? "Enter" : k === "esc" ? "Escape" : k))
@@ -133,7 +114,6 @@ function searchBadge(keys) {
 
 let current = { page: null, role: null };
 let enabled = false;
-let pendingG = 0; // time "g" was pressed, 0 when not waiting for a second key
 
 const allowed = (shortcut, role) => !shortcut.adminOnly || role === "admin";
 
@@ -142,7 +122,6 @@ function available() {
     const { page, role } = current;
     return {
         page: (PAGE_SHORTCUTS[page] ?? []).filter((s) => allowed(s, role)),
-        go: GO_SHORTCUTS.filter((s) => allowed(s, role)),
         global: GLOBAL_SHORTCUTS,
         windows: WINDOW_SHORTCUTS,
     };
@@ -263,31 +242,9 @@ function onKeyDown(e) {
     }
 
     // plain keys belong to whatever field the person is typing in
-    if (isTyping(e.target) || e.repeat) {
-        pendingG = 0;
-        return;
-    }
+    if (isTyping(e.target) || e.repeat) return;
 
-    const { page, go, global } = available();
-
-    // second key of a "g" sequence
-    if (pendingG && Date.now() - pendingG < SEQUENCE_MS) {
-        pendingG = 0;
-        const target = go.find((s) => s.keys === `g ${key}`);
-        if (target) {
-            e.preventDefault();
-            window.location.href = target.href(current.role);
-        }
-        return;
-    }
-    pendingG = 0;
-
-    if (key === "g") {
-        pendingG = Date.now();
-        e.preventDefault();
-        return;
-    }
-
+    const { page, global } = available();
     const shortcut = [...global, ...page].find((s) => s.keys === key);
     if (!shortcut) return;
 
@@ -337,9 +294,7 @@ let helpReturnFocus = null;
 const helpOpen = () => Boolean(helpRoot) && !helpRoot.classList.contains("hidden") && helpRoot.dataset.closing !== "true";
 
 const kbdHtml = (keys) =>
-    keyParts(keys)
-        .map((part) => `<kbd class="inline-flex min-w-6 justify-center rounded border border-line-strong bg-raised px-1.5 py-0.5 font-mono text-[11px] text-ink">${part}</kbd>`)
-        .join(`<span class="text-[10px] text-muted">then</span>`);
+    `<kbd class="inline-flex min-w-6 justify-center rounded border border-line-strong bg-raised px-1.5 py-0.5 font-mono text-[11px] text-ink">${shortcutLabel(keys)}</kbd>`;
 
 function helpSection(title, list) {
     if (!list.length) return "";
@@ -385,10 +340,9 @@ export function openHelp() {
     if (!helpRoot) buildHelp();
     if (helpOpen()) return;
 
-    const { page, go, global, windows } = available();
+    const { page, global, windows } = available();
     helpRoot.querySelector("[data-help-body]").innerHTML =
         helpSection("This page", page) +
-        helpSection("Go to", go) +
         helpSection("Anywhere", global) +
         helpSection("In windows and forms", windows) +
         `<p class="text-xs text-muted">Letter shortcuts don't work while you're typing in a field.</p>`;
