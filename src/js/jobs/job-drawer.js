@@ -6,8 +6,8 @@
 //   openJobDrawer(jobId);
 
 import { supabase } from "../lib/supabase.js";
-import { confirmDialog, isConfirmOpen } from "../shared/confirm-dialog.js";
-import { matchesShortcut, shortcutHint, shortcutAria } from "../shared/shortcuts.js";
+import { confirmDialog } from "../shared/confirm-dialog.js";
+import { shortcutHint, shortcutAria } from "../shared/shortcuts.js";
 import { showToast } from "../shared/toast.js";
 import { openPopover, closePopover, isPopoverHidden, setButtonBusy, spinner } from "../shared/motion.js";
 
@@ -193,8 +193,8 @@ function drawerShell() {
                 </div>
                 <div class="flex items-center gap-3">
                     <button type="button" data-jd-close class="btn btn-secondary py-2 text-xs uppercase tracking-wider">Close</button>
-                    <button type="button" id="jd-save" disabled aria-keyshortcuts="${shortcutAria("s")}" class="btn btn-primary relative group py-2 text-xs uppercase tracking-wider">
-                        <span data-btn-label>Save changes</span>${shortcutHint("s", "above")}
+                    <button type="button" id="jd-save" data-shortcut-submit disabled aria-keyshortcuts="${shortcutAria("mod+enter")}" class="btn btn-primary relative group py-2 text-xs uppercase tracking-wider">
+                        <span data-btn-label>Save changes</span>${shortcutHint("mod+enter", "above")}
                     </button>
                 </div>
             </footer>
@@ -204,7 +204,7 @@ function drawerShell() {
         <input id="jd-file" type="file" accept="image/jpeg,image/png" class="hidden" />
 
         <!-- full size photo viewer -->
-        <div id="jd-viewer" class="hidden absolute inset-0 z-30 bg-black/90 flex-col p-4 sm:p-6 select-none">
+        <div id="jd-viewer" data-shortcut-scope class="hidden absolute inset-0 z-30 bg-black/90 flex-col p-4 sm:p-6 select-none">
             <div class="flex items-center justify-between w-full max-w-5xl mx-auto">
                 <div class="flex items-center gap-3">
                     <span id="jd-viewer-badge" class="px-2.5 py-1 rounded bg-accent/20 text-accent border border-accent/30 text-[11px] font-bold uppercase tracking-wider font-mono"></span>
@@ -223,7 +223,7 @@ function drawerShell() {
         </div>
 
         <!-- admin edit box for a delivered job's parts or payment (the body is filled per edit) -->
-        <div id="jd-edit" class="hidden absolute inset-0 z-40 bg-black/70 items-center justify-center p-4">
+        <div id="jd-edit" data-shortcut-scope class="hidden absolute inset-0 z-40 bg-black/70 items-center justify-center p-4">
             <form id="jd-edit-form" novalidate class="w-full max-w-lg max-h-[85vh] bg-surface border border-line rounded-2xl shadow-2xl flex flex-col">
                 <header class="px-5 py-4 border-b border-line flex items-center justify-between gap-3 shrink-0">
                     <h3 id="jd-edit-title" class="flex items-center gap-2 text-sm font-bold uppercase tracking-wider font-display"></h3>
@@ -236,8 +236,8 @@ function drawerShell() {
                     <p id="jd-edit-message" class="text-xs text-muted" role="status"></p>
                     <div class="flex items-center gap-2">
                         <button type="button" data-edit-cancel class="btn btn-secondary py-2 text-xs uppercase tracking-wider">Cancel</button>
-                        <button type="submit" id="jd-edit-save" aria-keyshortcuts="${shortcutAria("s")}" class="btn btn-primary relative group py-2 text-xs uppercase tracking-wider">
-                            <span data-btn-label>Save</span>${shortcutHint("s", "above")}
+                        <button type="submit" id="jd-edit-save" aria-keyshortcuts="${shortcutAria("mod+enter")}" class="btn btn-primary relative group py-2 text-xs uppercase tracking-wider">
+                            <span data-btn-label>Save</span>${shortcutHint("mod+enter", "above")}
                         </button>
                     </div>
                 </footer>
@@ -245,7 +245,7 @@ function drawerShell() {
         </div>
 
         <!-- confirm box for deleting a photo -->
-        <div id="jd-confirm" class="hidden absolute inset-0 z-40 bg-black/70 items-center justify-center p-4">
+        <div id="jd-confirm" data-shortcut-scope class="hidden absolute inset-0 z-40 bg-black/70 items-center justify-center p-4">
             <div class="w-full max-w-sm bg-surface border border-status-overdue/40 rounded-2xl p-5 shadow-2xl flex flex-col gap-4">
                 <div class="flex items-center gap-3">
                     <span class="size-10 rounded-xl bg-status-overdue/15 text-status-overdue border border-status-overdue/30 flex items-center justify-center">${icon("trash", "size-5")}</span>
@@ -1627,14 +1627,7 @@ export function initJobDrawer({ userId, isAdmin = false, onSaved = () => {} } = 
     document.addEventListener("keydown", (e) => {
         if (!isOpen) return;
 
-        // ctrl+s (cmd+s on a mac) saves the edit box if it's open, otherwise the drawer
-        if (matchesShortcut(e, "s")) {
-            e.preventDefault(); // stops the browser's "save page" window
-            if (isConfirmOpen() || viewerOpen() || pendingDelete || isBusy) return;
-            if (editOpen()) return $("jd-edit-form").requestSubmit();
-            if (!$("jd-save").disabled && !$("jd-save").classList.contains("hidden")) save();
-            return;
-        }
+        // ctrl / cmd + enter (or ctrl / cmd + s) presses save in the edit box if it's open, otherwise the drawer's save: see shortcuts.js
 
         if (viewerOpen()) {
             if (e.key === "Escape") closeViewer();

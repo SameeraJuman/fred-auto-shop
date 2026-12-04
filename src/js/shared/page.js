@@ -10,6 +10,7 @@
 //   if (!page) return;
 //
 //   initPage({ active: "reports", adminOnly: true }) for reports, parts alerts, staff management, etc.
+//   initPage({ active: "customers", page: "customerDetails" }) when the page's shortcuts differ from its sidebar key
 //
 // the cached profile only decides what the layout looks like while supabase answers.
 // access always comes from the supabase check below and from row level security,
@@ -19,6 +20,7 @@ import { supabase } from "../lib/supabase.js";
 import { renderSidebar, updateSidebar } from "./sidebar.js";
 import { renderTopbar } from "./topbar.js";
 import { readCachedProfile, cacheProfile, clearCachedProfile, profileChanged } from "./profile-cache.js";
+import { decorateShortcuts, enableShortcuts } from "./shortcuts.js";
 
 // the sign in page is the root index.html
 const SIGN_IN_PAGE = "/";
@@ -61,9 +63,10 @@ function leavePage(role) {
  * @param {object} options
  * @param {string} options.active - sidebar key for this page
  * @param {boolean} [options.adminOnly] - true for reports, parts alerts, staff management, etc.
+ * @param {string} [options.page] - which keyboard shortcuts this page has (see shortcuts.js); defaults to `active`
  * @returns {Promise<{ user: object, profile: object } | null>} null if the page should stop loading
  */
-export async function initPage({ active, adminOnly = false } = {}) {
+export async function initPage({ active, adminOnly = false, page = active } = {}) {
     const cached = readCachedProfile();
 
     renderSidebar({
@@ -73,6 +76,8 @@ export async function initPage({ active, adminOnly = false } = {}) {
         onSignOut: signOut,
     });
     renderTopbar();
+    // shortcut hints on the page's buttons now; the shortcuts themselves only work after the login check below
+    decorateShortcuts(page);
 
     // show the page content just before the next frame is painted: by then the page script has run
     // its synchronous start (skeletons in place), but this doesn't wait for the login check
@@ -131,6 +136,9 @@ export async function initPage({ active, adminOnly = false } = {}) {
         leavePage(profile.role);
         return null;
     }
+
+    // with the real role, so staff never get admin-only shortcuts
+    enableShortcuts({ page, role: profile.role });
 
     return { user, profile };
 }

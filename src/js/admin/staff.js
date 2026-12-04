@@ -7,6 +7,7 @@ import { skeletonChips, skeletonRows, markLoading, doneLoading } from "../shared
 import { setButtonBusy, flashMatching } from "../shared/motion.js";
 import { confirmDialog, isConfirmOpen } from "../shared/confirm-dialog.js";
 import { showToast } from "../shared/toast.js";
+import { addShortcutHint } from "../shared/shortcuts.js";
 import { setupInviteForm } from "./invite.js";
 
 // label and pill classes for each account status
@@ -356,6 +357,7 @@ function closeInvite(force = false) {
 
 // ---------- events ----------
 function setupEvents() {
+    addShortcutHint($("inviteButton"), "mod+enter", "above");
     // filter chips (one listener on the container)
     $("status-chips").addEventListener("click", (e) => {
         const btn = e.target.closest("button[data-status]");

@@ -3,7 +3,7 @@ import { initPage } from "../shared/page.js";
 import { skeletonBlock, skeletonChips, skeletonRows, markLoading, doneLoading } from "../shared/skeleton.js";
 import { flashMatching } from "../shared/motion.js";
 import { initNewJobModal, openNewJobModal } from "./new-job-modal.js";
-import { initJobDrawer, openJobDrawer, isJobDrawerOpen } from "./job-drawer.js";
+import { initJobDrawer, openJobDrawer } from "./job-drawer.js";
 
 // label, pill class and dot class for each status (keys match the job_status enum)
 // class names are written out in full so tailwind can find them
@@ -315,28 +315,6 @@ function setupEvents() {
     });
 }
 
-// ---------- keyboard shortcut ----------
-
-// ctrl+j opens the new job modal (cmd+j on a mac)
-// ctrl+n can't be used: chrome keeps it for "new window" and pages can't take it over
-function setupNewJobShortcut() {
-    const platform = navigator.userAgentData?.platform ?? navigator.platform ?? "";
-    const isMac = /mac|iphone|ipad/i.test(platform);
-
-    // show the right hint on the button
-    document.querySelector("[data-shortcut-label]").textContent = isMac ? "⌘J" : "Ctrl+J";
-    document.getElementById("new-job-btn").setAttribute("aria-keyshortcuts", isMac ? "Meta+J" : "Control+J");
-
-    document.addEventListener("keydown", (e) => {
-        const modifier = isMac ? e.metaKey : e.ctrlKey;
-        if (!modifier || e.shiftKey || e.altKey || e.repeat || e.key.toLowerCase() !== "j") return;
-
-        e.preventDefault(); // stops the browser opening its downloads page
-        if (isJobDrawerOpen()) return; // don't stack the new job modal on top of the job drawer
-        openNewJobModal(); // does nothing if the modal is already open
-    });
-}
-
 // ---------- start ----------
 async function main() {
     // draws the sidebar now (from the cached profile) and checks the login in the background
@@ -365,8 +343,8 @@ async function main() {
             }
         },
     });
+    // "n" presses this button (shortcuts.js)
     document.getElementById("new-job-btn").addEventListener("click", openNewJobModal);
-    setupNewJobShortcut();
 
     // clicking a job opens the details drawer; after a save or delivery, reload the table
     initJobDrawer({

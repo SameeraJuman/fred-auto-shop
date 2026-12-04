@@ -10,6 +10,7 @@
 
 import { supabase } from "../lib/supabase.js";
 import { setButtonBusy } from "../shared/motion.js";
+import { shortcutHint, shortcutAria } from "../shared/shortcuts.js";
 import { confirmDialog } from "../shared/confirm-dialog.js";
 import { showToast } from "../shared/toast.js";
 import { syncAppointment } from "../appointments/calendar-sync.js";
@@ -92,7 +93,8 @@ const shell = () => `
                     <p id="quick-add-message" class="text-xs text-status-overdue"></p>
                     <div class="flex gap-2 ml-auto">
                         <button type="button" data-modal-close class="btn btn-secondary">Cancel</button>
-                        <button type="submit" id="quick-add-save" class="btn btn-primary"></button>
+                        <!-- ctrl / cmd + enter presses it (shortcuts.js) -->
+                        <button type="submit" id="quick-add-save" aria-keyshortcuts="${shortcutAria("mod+enter")}" class="btn btn-primary relative group"><span data-btn-label></span>${shortcutHint("mod+enter", "above")}</button>
                     </div>
                 </footer>
             </form>
@@ -273,7 +275,7 @@ export async function openQuickAddModal(nextType) {
     const config = TYPES[type];
     $("quick-add-title").textContent = config.title;
     $("quick-add-icon").innerHTML = icon(config.icon, "size-5");
-    $("quick-add-save").textContent = config.save;
+    $("quick-add-save").querySelector("[data-btn-label]").textContent = config.save;
     $("quick-add-save").disabled = false;
     $("quick-add-fields").innerHTML = type === "customer" ? customerFields() : appointmentFields();
     setMessage();

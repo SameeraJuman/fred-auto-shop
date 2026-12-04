@@ -14,6 +14,7 @@ import { supabase } from "../lib/supabase.js";
 import { showToast } from "../shared/toast.js";
 import { confirmDialog, isConfirmOpen } from "../shared/confirm-dialog.js";
 import { setButtonBusy, fadeOut } from "../shared/motion.js";
+import { shortcutHint, shortcutAria } from "../shared/shortcuts.js";
 import { escapeHtml, vehicleName, initials, avatarClass, shortId } from "./utils.js";
 
 // matches the check constraint on customers.phone_number
@@ -152,7 +153,7 @@ function createModal({ icon, title, subtitle, bodyHtml, submitLabel, compact = f
 
             <footer class="flex items-center justify-end gap-3 px-6 shrink-0 ${compact ? "pb-6 pt-2" : "py-4 border-t border-line"}">
                 <button type="button" data-close class="btn ${compact ? "text-muted hover:text-ink hover:bg-raised" : "btn-secondary border border-line-strong"} px-4 py-2 text-xs font-medium">Cancel</button>
-                <button type="submit" data-submit class="btn btn-primary px-4 py-2 text-xs font-display">${escapeHtml(submitLabel)}</button>
+                <button type="submit" data-submit aria-keyshortcuts="${shortcutAria("mod+enter")}" class="btn btn-primary relative group px-4 py-2 text-xs font-display"><span data-btn-label>${escapeHtml(submitLabel)}</span>${shortcutHint("mod+enter", "above")}</button>
             </footer>
         </form>`;
 
@@ -241,7 +242,7 @@ function createModal({ icon, title, subtitle, bodyHtml, submitLabel, compact = f
     }
 
     function setSubmitLabel(text) {
-        submit.textContent = text;
+        submit.querySelector("[data-btn-label]").textContent = text;
     }
 
     // focus the first field

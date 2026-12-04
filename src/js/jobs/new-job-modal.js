@@ -6,8 +6,8 @@
 //   openNewJobModal();
 
 import { supabase } from "../lib/supabase.js";
-import { confirmDialog, isConfirmOpen } from "../shared/confirm-dialog.js";
-import { matchesShortcut, shortcutHint, shortcutAria } from "../shared/shortcuts.js";
+import { confirmDialog } from "../shared/confirm-dialog.js";
+import { shortcutHint, shortcutAria } from "../shared/shortcuts.js";
 import { showToast } from "../shared/toast.js";
 import { setButtonBusy } from "../shared/motion.js";
 
@@ -230,8 +230,8 @@ function modalShell() {
                     <p id="new-job-message" class="text-xs text-muted" role="status"><span class="text-status-overdue">*</span> Required fields</p>
                     <div class="flex items-center gap-3">
                         <button type="button" data-modal-close class="btn btn-secondary py-2 text-xs uppercase tracking-wider">Cancel</button>
-                        <button type="submit" id="new-job-save" aria-keyshortcuts="${shortcutAria("s")}" class="btn btn-primary relative group py-2 text-xs uppercase tracking-wider">
-                            <span data-btn-label>Save job</span>${shortcutHint("s", "above")}
+                        <button type="submit" id="new-job-save" aria-keyshortcuts="${shortcutAria("mod+enter")}" class="btn btn-primary relative group py-2 text-xs uppercase tracking-wider">
+                            <span data-btn-label>Save job</span>${shortcutHint("mod+enter", "above")}
                         </button>
                     </div>
                 </footer>
@@ -711,12 +711,7 @@ export function initNewJobModal({ userId, onCreated = () => {} } = {}) {
     // escape closes the modal
     document.addEventListener("keydown", (e) => {
         if (e.key === "Escape" && isOpen) closeNewJobModal();
-
-        // ctrl+s (cmd+s on a mac) saves the job, same as the save job button
-        if (isOpen && matchesShortcut(e, "s")) {
-            e.preventDefault(); // stops the browser's "save page" window
-            if (!isSaving && !isConfirmOpen()) $("new-job-form").requestSubmit();
-        }
+        // ctrl / cmd + enter (or the old ctrl / cmd + s) presses save job: see shortcuts.js
     });
 
     // warn before leaving the page with a half-filled job

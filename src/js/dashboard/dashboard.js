@@ -6,10 +6,9 @@ import { supabase } from "../lib/supabase.js";
 import { initPage, cachedProfile } from "../shared/page.js";
 import { skeletonBlock, skeletonCards, skeletonRows, markLoading, doneLoading } from "../shared/skeleton.js";
 import { fadeIn, flashMatching } from "../shared/motion.js";
-import { matchesShortcut, shortcutLabel, shortcutAria } from "../shared/shortcuts.js";
 import { initNewJobModal, openNewJobModal } from "../jobs/new-job-modal.js";
-import { initJobDrawer, openJobDrawer, isJobDrawerOpen } from "../jobs/job-drawer.js";
-import { initQuickAddModal, openQuickAddModal, isQuickAddOpen } from "./quick-add-modal.js";
+import { initJobDrawer, openJobDrawer } from "../jobs/job-drawer.js";
+import { initQuickAddModal, openQuickAddModal } from "./quick-add-modal.js";
 
 const isAdminPage = document.body.hasAttribute("data-admin-page");
 
@@ -382,15 +381,7 @@ function setupEvents() {
         render();
     });
 
-    // ctrl+k jumps to the search box (cmd+k on a mac)
-    document.querySelector("[data-shortcut-label]").textContent = shortcutLabel("k");
-    $("dashboard-search").setAttribute("aria-keyshortcuts", shortcutAria("k"));
-    document.addEventListener("keydown", (e) => {
-        if (!matchesShortcut(e, "k")) return;
-        if (isJobDrawerOpen() || isQuickAddOpen()) return;
-        e.preventDefault();
-        $("dashboard-search").focus();
-    });
+    // "/" focuses the search box, "n" / "b" press the new job / new appointment buttons (shortcuts.js)
 
     // appointment filter buttons
     document.querySelectorAll(".appt-filter").forEach((btn) =>

@@ -8,6 +8,7 @@ import { initPage } from "../shared/page.js";
 import { skeletonBlock, skeletonRows, markLoading, doneLoading } from "../shared/skeleton.js";
 import { setButtonBusy, flashMatching } from "../shared/motion.js";
 import { showToast } from "../shared/toast.js";
+import { addShortcutHint } from "../shared/shortcuts.js";
 import { confirmDialog, isConfirmOpen } from "../shared/confirm-dialog.js";
 
 let parts = [];          // every part, with a `used` count added
@@ -362,7 +363,7 @@ function openModal(part = null, prefill = {}) {
     $("part-form").reset();
     ["name-error", "limit-error", "period-error", "form-error"].forEach((id) => $(id).classList.add("hidden"));
     $("part-modal-title").textContent = part ? "Edit part" : "Add part";
-    $("save-part-btn").textContent = part ? "Save changes" : "Save part";
+    $("save-part-btn").querySelector("[data-btn-label]").textContent = part ? "Save changes" : "Save part";
 
     $("part-name").value = part?.part_name ?? prefill.name ?? "";
     $("part-limit").value = part?.alert_threshold ?? prefill.limit ?? "";
@@ -434,6 +435,7 @@ async function savePart(event) {
 // ---------- events ----------
 
 function setupEvents() {
+    addShortcutHint($("save-part-btn"), "mod+enter", "above");
     $("add-part-btn").addEventListener("click", () => openModal());
     $("first-add-btn").addEventListener("click", () => openModal());
 

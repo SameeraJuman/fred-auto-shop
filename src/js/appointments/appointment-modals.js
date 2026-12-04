@@ -12,6 +12,7 @@ import { supabase } from "../lib/supabase.js";
 import { confirmDialog } from "../shared/confirm-dialog.js";
 import { showToast } from "../shared/toast.js";
 import { setButtonBusy } from "../shared/motion.js";
+import { shortcutHint, shortcutAria } from "../shared/shortcuts.js";
 import {
     icon, escapeHtml, formatDateTime, referenceId, vehicleName, vehicleLabel, toLocalInput, fromLocalInput,
     reminderValue, reminderColumns, reminderOptionsHtml, findOverlap, formatTime, OVERLAP_MINUTES,
@@ -77,7 +78,8 @@ function shell() {
                     <p id="am-message" class="text-xs text-status-overdue"></p>
                     <div class="flex items-center gap-2 ml-auto">
                         <button type="button" data-am-close class="px-4 py-2 rounded-lg text-sm font-semibold text-muted hover:text-ink transition cursor-pointer">Cancel</button>
-                        <button type="submit" id="am-save" class="btn btn-primary"></button>
+                        <!-- ctrl / cmd + enter presses it (shortcuts.js) -->
+                        <button type="submit" id="am-save" aria-keyshortcuts="${shortcutAria("mod+enter")}" class="btn btn-primary relative group"><span data-btn-label></span>${shortcutHint("mod+enter", "above")}</button>
                     </div>
                 </footer>
             </form>
@@ -447,7 +449,7 @@ function render(nextMode) {
     $("am-title").textContent = config.title;
     $("am-subtitle").textContent = appointment ? referenceId(appointment) : "";
     $("am-subtitle").classList.toggle("hidden", !appointment);
-    $("am-save").textContent = config.save;
+    $("am-save").querySelector("[data-btn-label]").textContent = config.save;
     $("am-save").disabled = false;
     setMessage();
 

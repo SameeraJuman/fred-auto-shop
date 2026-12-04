@@ -24,14 +24,9 @@
                 <p id="total-count" class="text-sm text-muted mt-1">&nbsp;</p>        <!-- total count (a skeleton until the jobs load) -->
             </div>
             <div class="flex items-center gap-4">
-                <button id="new-job-btn" class="btn btn-primary relative group" aria-keyshortcuts="Control+J" aria-describedby="new-job-hint">
+                <!-- n opens it; shortcuts.js adds the hover hint -->
+                <button id="new-job-btn" class="btn btn-primary">
                   <span class="text-xl leading-none">+</span> New Job
-                  <!-- shortcut hint, shows on hover or keyboard focus (jobs.js swaps in the mac version) -->
-                  <span id="new-job-hint" role="tooltip"
-                      class="pointer-events-none absolute top-full right-0 mt-1.5 whitespace-nowrap font-mono text-[10px] tracking-wide text-muted/70
-                            opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-hover:delay-300 group-focus-visible:opacity-100">
-                      <kbd data-shortcut-label>Ctrl+J</kbd>
-                  </span>
                 </button>
             </div>
         </div>

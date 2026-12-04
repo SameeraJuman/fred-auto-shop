@@ -5,6 +5,7 @@
 //   updateSidebar({ active: "jobs", role: "admin", name: "Kyle Osei" }); // after the profile changes
 
 import { fadeIn } from "./motion.js";
+import { GO_SHORTCUTS, shortcutLabel } from "./shortcuts.js";
 
 // small inline icons (material style), so we don't need an icon font
 const ICONS = {
@@ -84,7 +85,17 @@ function navItem(link, active) {
            ${isActive ? 'aria-current="page"' : ""}>
             ${icon(link.key)}
             <span class="flex-1 ${FADE}">${link.label}</span>
+            ${goHint(link.key, isActive)}
         </a>`;
+}
+
+// faint "G J" next to the label: press g, then j, to go there (shortcuts.js); hidden from screen readers,
+// which get the full list from the keyboard shortcuts panel instead
+function goHint(key, isActive) {
+    const shortcut = GO_SHORTCUTS.find((s) => s.nav === key);
+    if (!shortcut) return "";
+    const tone = isActive ? "text-neutral-950/60" : "text-muted/70";
+    return `<kbd aria-hidden="true" class="font-mono text-[10px] tracking-wide ${tone} ${FADE}">${shortcutLabel(shortcut.keys)}</kbd>`;
 }
 
 // placeholder link while we don't know the role yet (nothing cached, first load in this tab)

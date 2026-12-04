@@ -367,7 +367,7 @@ function setupEvents() {
 
 async function main() {
     // draws the sidebar now (from the cached profile) and checks the login in the background
-    const pageReady = initPage({ active: "customers" });
+    const pageReady = initPage({ active: "customers", page: "customerDetails" });
     showSkeletons();
 
     // the customer loads while the login is checked; row level security still decides what comes back
