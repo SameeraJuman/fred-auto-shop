@@ -11,6 +11,7 @@
 import { supabase } from "../lib/supabase.js";
 import { confirmDialog } from "../shared/confirm-dialog.js";
 import { showToast } from "../shared/toast.js";
+import { setButtonBusy } from "../shared/motion.js";
 import {
     icon, escapeHtml, formatDateTime, referenceId, vehicleName, vehicleLabel, toLocalInput, fromLocalInput,
     reminderValue, reminderColumns, reminderOptionsHtml, findOverlap, formatTime, OVERLAP_MINUTES,
@@ -49,12 +50,12 @@ export const isAppointmentModalOpen = () => isOpen;
 function shell() {
     return `
     <div id="appointment-modal" class="fixed inset-0 z-60 hidden" role="dialog" aria-modal="true" aria-labelledby="am-title">
-        <div data-am-backdrop class="absolute inset-0 bg-black/60 backdrop-blur-[2px] opacity-0 transition-opacity duration-200"></div>
+        <div data-am-backdrop class="absolute inset-0 bg-black/60 backdrop-blur-[2px] opacity-0 overlay-backdrop"></div>
 
         <div class="absolute inset-0 overflow-y-auto p-4 flex pointer-events-none">
             <form id="am-form" novalidate
                 class="pointer-events-auto relative m-auto w-full max-w-md bg-surface border border-line rounded-2xl shadow-2xl overflow-hidden
-                       flex flex-col max-h-[92vh] opacity-0 scale-95 transition duration-200">
+                       flex flex-col max-h-[92vh] opacity-0 scale-95 modal-panel">
 
                 <header class="px-5 pt-5 pb-3 flex items-start justify-between gap-3 shrink-0">
                     <div class="flex items-start gap-2.5 min-w-0">
@@ -714,8 +715,7 @@ async function save(e) {
 
     isSaving = true;
     const button = $("am-save");
-    button.disabled = true;
-    button.textContent = "Saving...";
+    setButtonBusy(button, true);
 
     let result = null;
     try {
@@ -723,8 +723,7 @@ async function save(e) {
         result = await savers[mode]();
     } finally {
         isSaving = false;
-        button.disabled = false;
-        button.textContent = MODES[mode].save;
+        setButtonBusy(button, false);
     }
 
     if (!result) return;

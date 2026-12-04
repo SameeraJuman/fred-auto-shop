@@ -1,5 +1,6 @@
 // admin sends email invitation to staff for them to set their password (to log in)
 import { supabase } from "../lib/supabase.js";
+import { setButtonBusy } from "../shared/motion.js";
 
 // wires up the invite employee form on the staff page
 // onInvited(email, profileId) runs after a successful invite
@@ -11,7 +12,6 @@ export function setupInviteForm({ onInvited = () => {} } = {}) {
     }
 
     const button = document.getElementById("inviteButton");
-    const buttonText = document.getElementById("inviteButtonText");
     const message = document.getElementById("inviteMessage");
     const role = document.getElementById("inviteRole");
     const adminWarning = document.getElementById("inviteAdminWarning");
@@ -42,8 +42,7 @@ export function setupInviteForm({ onInvited = () => {} } = {}) {
     form.addEventListener("submit", async (event) => {
         event.preventDefault();
 
-        button.disabled = true;
-        buttonText.textContent = "Sending...";
+        setButtonBusy(button, true, { label: "Sending..." });
         message.textContent = "";
 
         try {
@@ -114,8 +113,7 @@ export function setupInviteForm({ onInvited = () => {} } = {}) {
             }
             showMessage(errorText);
         } finally {
-            button.disabled = false;
-            buttonText.textContent = "Send invitation";
+            setButtonBusy(button, false);
         }
     });
 }

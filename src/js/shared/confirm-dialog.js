@@ -34,8 +34,8 @@ function ensureMarkup() {
     document.body.insertAdjacentHTML("beforeend", `
         <div id="confirm-dialog" class="hidden fixed inset-0 z-70 items-center justify-center p-4" role="alertdialog" aria-modal="true"
             aria-labelledby="confirm-dialog-title" aria-describedby="confirm-dialog-message">
-            <div data-confirm-backdrop class="absolute inset-0 bg-black/60 backdrop-blur-[2px] opacity-0 transition-opacity duration-150"></div>
-            <div id="confirm-dialog-box" class="relative w-full max-w-sm bg-surface border rounded-2xl p-5 shadow-2xl flex flex-col gap-4 opacity-0 scale-95 transition duration-150">
+            <div data-confirm-backdrop class="absolute inset-0 bg-black/60 backdrop-blur-[2px] opacity-0 overlay-backdrop"></div>
+            <div id="confirm-dialog-box" class="relative w-full max-w-sm bg-surface border rounded-2xl p-5 shadow-2xl flex flex-col gap-4 opacity-0 scale-95 modal-panel">
                 <div class="flex items-start gap-3">
                     <span id="confirm-dialog-icon" class="size-10 rounded-xl border flex items-center justify-center shrink-0">
                         <svg class="size-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path id="confirm-dialog-icon-path" /></svg>
@@ -83,7 +83,7 @@ function finish(result) {
     $("confirm-dialog-box").classList.add("opacity-0", "scale-95");
     setTimeout(() => {
         if (!resolveOpen) root.classList.replace("flex", "hidden");
-    }, 150);
+    }, 200); // the length of the fade-out in overlay-backdrop / modal-panel
 
     lastFocused?.focus?.();
     resolve(result);
@@ -109,7 +109,7 @@ export function confirmDialog({
     $("confirm-dialog-ok").textContent = confirmLabel;
     $("confirm-dialog-cancel").textContent = cancelLabel;
     $("confirm-dialog-ok").className = `btn ${look.button} py-2 text-xs uppercase tracking-wider`;
-    $("confirm-dialog-box").className = `relative w-full max-w-sm bg-surface border ${look.border} rounded-2xl p-5 shadow-2xl flex flex-col gap-4 opacity-0 scale-95 transition duration-150`;
+    $("confirm-dialog-box").className = `relative w-full max-w-sm bg-surface border ${look.border} rounded-2xl p-5 shadow-2xl flex flex-col gap-4 opacity-0 scale-95 modal-panel`;
     $("confirm-dialog-icon").className = `size-10 rounded-xl border flex items-center justify-center shrink-0 ${look.icon}`;
     $("confirm-dialog-icon-path").setAttribute("d", ICONS[tone] ?? ICONS.danger);
 

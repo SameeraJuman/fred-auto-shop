@@ -2,6 +2,7 @@
 // drawn by initPage() in page.js, so pages don't call this themselves
 
 import { supabase } from "../lib/supabase.js";
+import { openPopover, closePopover, isPopoverHidden } from "./motion.js";
 
 const ICONS = {
     menu: "M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z",
@@ -212,7 +213,7 @@ export function renderTopbar() {
                     ${icon("search")}
                 </button>
 
-                <div id="search-field-wrap" class="w-0 overflow-hidden transition-[width] duration-200 ease-out">
+                <div id="search-field-wrap" class="w-0 overflow-hidden transition-[width] duration-200 ease-out motion-reduce:transition-none">
                     <input id="global-search" type="search" autocomplete="off" tabindex="-1"
                            placeholder="Search customers, jobs or plates"
                            class="field py-1.5" />
@@ -234,7 +235,7 @@ export function renderTopbar() {
                                focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
                     <span data-knob
                           class="absolute top-0.5 left-0.5 size-5 rounded-full bg-accent text-neutral-950
-                                 flex items-center justify-center shadow transition-transform duration-200 ease-out">
+                                 flex items-center justify-center shadow transition-transform duration-200 ease-out motion-reduce:transition-none">
                     </span>
                 </button>
             </div>
@@ -299,8 +300,8 @@ function setupSearch() {
         wrap.classList.remove(...openWidth);
         input.tabIndex = -1;
         input.value = "";
-        results.classList.add("hidden");
-        results.innerHTML = "";
+        // the old results stay inside while it fades out; the next search replaces them
+        closePopover(results);
         toggle.setAttribute("aria-expanded", "false");
         clearTimeout(timer);
     }
@@ -313,11 +314,11 @@ function setupSearch() {
         const term = cleanTerm(input.value);
 
         if (term.length < 2) {
-            results.classList.add("hidden");
+            closePopover(results);
             return;
         }
 
-        results.classList.remove("hidden");
+        if (isPopoverHidden(results)) openPopover(results);
         results.innerHTML = `<p class="p-4 text-sm text-center text-muted">Searching...</p>`;
 
         // wait until they stop typing for a moment before asking supabase

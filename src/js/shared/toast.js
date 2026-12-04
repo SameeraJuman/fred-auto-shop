@@ -1,9 +1,14 @@
-// small message that slides up in the bottom right corner, shared by every page
+// small message that slides up in the bottom right corner, then fades out; shared by every page
+// (the motion comes from shared/motion.js, and is skipped for people with prefers-reduced-motion)
 // usage:
 //   import { showToast } from "../shared/toast.js";
 //   showToast("Customer added", "Ravi Persaud was saved");
 //   showToast("Couldn't save", "Check your connection and try again", "error");
 //   showToast("Saved, but not synced", "Retry from the appointment", "warning");
+
+import { slideIn, fadeOut } from "./motion.js";
+
+const SHOW_FOR = 3500; // ms on screen before it fades out
 
 const ICONS = {
     success: "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z",
@@ -26,7 +31,7 @@ function ensureMarkup() {
     if ($("app-toast")) return;
     document.body.insertAdjacentHTML("beforeend", `
         <div id="app-toast" role="status" aria-live="polite"
-            class="fixed bottom-6 right-6 z-80 translate-y-24 opacity-0 pointer-events-none transition duration-300">
+            class="hidden fixed bottom-6 right-6 z-80 pointer-events-none">
             <div id="app-toast-box" class="bg-surface border rounded-xl shadow-2xl px-4 py-3 flex items-center gap-3 max-w-sm">
                 <span id="app-toast-icon" class="size-7 rounded-full flex items-center justify-center shrink-0">
                     <svg class="size-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path id="app-toast-path" /></svg>
@@ -51,8 +56,15 @@ export function showToast(title, subtitle = "", tone = "success") {
     $("app-toast-path").setAttribute("d", ICONS[tone] ?? ICONS.success);
 
     const toast = $("app-toast");
-    toast.classList.remove("translate-y-24", "opacity-0");
+    toast.classList.remove("hidden");
+    slideIn(toast);
 
     clearTimeout(timer);
-    timer = setTimeout(() => toast.classList.add("translate-y-24", "opacity-0"), 3500);
+    timer = setTimeout(() => {
+        timer = null;
+        // a newer toast may have started while this one was fading
+        fadeOut(toast, () => {
+            if (!timer) toast.classList.add("hidden");
+        });
+    }, SHOW_FOR);
 }

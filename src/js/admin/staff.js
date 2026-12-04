@@ -3,7 +3,8 @@
 
 import { supabase } from "../lib/supabase.js";
 import { initPage } from "../shared/page.js";
-import { skeletonChips, skeletonRows, doneLoading } from "../shared/skeleton.js";
+import { skeletonChips, skeletonRows, markLoading, doneLoading } from "../shared/skeleton.js";
+import { setButtonBusy, flashMatching } from "../shared/motion.js";
 import { confirmDialog, isConfirmOpen } from "../shared/confirm-dialog.js";
 import { showToast } from "../shared/toast.js";
 import { setupInviteForm } from "./invite.js";
@@ -73,7 +74,11 @@ const pill = (look) =>
 // ---------- loading from supabase ----------
 
 // placeholders for the chips and the table (the count cards start as skeletons in the html)
+// the count cards and chips fade in when the roster arrives (the table body is marked by skeletonRows)
+const countParts = () => ["count-all", "count-active", "count-invited", "count-deactivated", "status-chips"].map((id) => $(id));
+
 function showSkeletons() {
+    markLoading(...countParts());
     $("status-chips").innerHTML = skeletonChips(4, "h-7 w-28");
     // name (avatar), email, role pill, status pill, added, action button
     skeletonRows($("staff-body"), {
@@ -128,6 +133,7 @@ function renderCounts() {
     $("status-chips").innerHTML =
         chip("all", "All", roster.length) +
         chipKeys.map((key) => chip(key, statuses[key].label, count(key))).join("");
+    doneLoading(...countParts());
 }
 
 // ---------- table ----------
@@ -159,7 +165,7 @@ function renderTable() {
     doneLoading($("staff-body"));
     $("staff-body").innerHTML = list
         .map((p) => `
-      <tr class="odd:bg-row even:bg-row-alt">
+      <tr data-id="${p.profile_id}" class="odd:bg-row even:bg-row-alt">
         <td class="px-5 py-4">
           <div class="flex items-center gap-3">
             <span class="size-9 shrink-0 rounded-full bg-accent/15 text-accent text-xs font-bold flex items-center justify-center">
@@ -239,13 +245,11 @@ function syncSummary(data) {
 async function syncCalendarAccess() {
     const button = $("sync-calendar-btn");
     if (button.disabled) return;
-    button.disabled = true;
-    $("sync-calendar-text").textContent = "Syncing...";
+    setButtonBusy(button, true, { label: "Syncing..." });
 
     const result = await callCalendarAccess({ action: "sync_all" });
 
-    button.disabled = false;
-    $("sync-calendar-text").textContent = "Sync calendar access";
+    setButtonBusy(button, false);
 
     if (!result.ok) {
         showToast("Couldn't sync calendar access", result.error, "error");
@@ -267,8 +271,12 @@ async function syncCalendarAccess() {
 
 // ---------- deactivate / reactivate ----------
 
+// soft highlight on someone's row after their account changes
+const flashPerson = (id) => id && flashMatching(`#staff-body tr[data-id="${id}"]`);
+
 // calls the manage-staff edge function, which checks the caller is an admin
-async function changeAccess(person, action) {
+// button: the one that was clicked, which spins once the change is confirmed
+async function changeAccess(person, action, button = null) {
     const deactivating = action === "deactivate";
 
     const confirmed = await confirmDialog({
@@ -282,12 +290,14 @@ async function changeAccess(person, action) {
     if (!confirmed) return;
 
     isBusy = true;
+    setButtonBusy(button, true, { label: deactivating ? "Deactivating..." : "Reactivating..." });
     const { data, error } = await supabase.functions.invoke("manage-staff", {
         body: { action, profile_id: person.profile_id },
     });
 
     if (error || !data?.success) {
         isBusy = false;
+        setButtonBusy(button, false);
         // the function puts its own error message in the response body
         console.error("Manage staff error:", error ?? data);
         showToast(`Couldn't ${action} account`, await errorText(error, data, "Please try again."), "error");
@@ -295,7 +305,10 @@ async function changeAccess(person, action) {
     }
 
     showToast(deactivating ? "Account deactivated" : "Account reactivated", nameOf(person));
-    if (await loadStaff()) renderAll();
+    if (await loadStaff()) {
+        renderAll();
+        flashPerson(person.profile_id);
+    }
 
     // the account change is saved; now follow it on the shop calendar
     await updateCalendarAccess(
@@ -356,7 +369,7 @@ function setupEvents() {
         const btn = e.target.closest("button[data-action]");
         if (!btn || isBusy) return;
         const person = roster.find((p) => p.profile_id === btn.dataset.id);
-        if (person) changeAccess(person, btn.dataset.action);
+        if (person) changeAccess(person, btn.dataset.action, btn);
     });
 
     // invite modal
@@ -373,7 +386,10 @@ function setupEvents() {
         onInvited: async (email, profileId) => {
             closeInvite(true);
             showToast("Invitation sent", email);
-            if (await loadStaff()) renderAll();
+            if (await loadStaff()) {
+                renderAll();
+                flashPerson(profileId);
+            }
             await updateCalendarAccess(profileId, "grant", "Invitation sent, but the calendar wasn't shared");
         },
     });

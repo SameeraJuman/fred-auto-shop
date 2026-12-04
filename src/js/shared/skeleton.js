@@ -1,3 +1,5 @@
+import { fadeIn } from "./motion.js";
+
 // loading placeholders shown in the same spot and size as the real content
 // every shape is built from the `skeleton` utility in main.css (a pulsing block in the theme's line colour)
 //
@@ -56,9 +58,17 @@ export function skeletonRows(tbody, { rows = 6, cell = "px-5 py-4", bar = "h-4",
     tbody.setAttribute("aria-busy", "true");
 }
 
-// clears aria-busy once the real rows are in
-export function doneLoading(el) {
-    el?.removeAttribute("aria-busy");
+// marks elements as showing skeletons, so doneLoading knows to fade the real content in
+export function markLoading(...elements) {
+    elements.forEach((el) => el?.setAttribute("aria-busy", "true"));
+}
+
+// call when real content replaces the skeletons: clears aria-busy and fades the content in
+// (only the first time after loading, so filtering or searching later doesn't flicker)
+export function doneLoading(...elements) {
+    const loaded = elements.filter((el) => el?.hasAttribute("aria-busy"));
+    loaded.forEach((el) => el.removeAttribute("aria-busy"));
+    fadeIn(...loaded);
 }
 
 // cards for lists like today's appointments: an icon tile on the left and two lines of text

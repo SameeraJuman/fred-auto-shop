@@ -9,6 +9,7 @@ import {
     icon, escapeHtml, statusBadge, formatDateTime, referenceId, vehicleName, reminderLabel, isOpenStatus, initials,
 } from "./shared.js";
 import { needsSync } from "./calendar-sync.js";
+import { setButtonBusy } from "../shared/motion.js";
 
 let options = { onStatus: () => {}, onEdit: () => {}, onReschedule: () => {}, onSync: () => {}, isCovered: () => false };
 let current = null; // the appointment on screen
@@ -24,9 +25,9 @@ function shell() {
     return `
     <div id="appointment-drawer" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-labelledby="ad-title">
         <!-- dark backdrop, clicking it closes the drawer -->
-        <div data-ad-backdrop class="absolute inset-0 bg-black/60 backdrop-blur-[2px] opacity-0 transition-opacity duration-300"></div>
+        <div data-ad-backdrop class="absolute inset-0 bg-black/60 backdrop-blur-[2px] opacity-0 overlay-backdrop"></div>
 
-        <aside id="ad-panel" class="absolute inset-y-0 right-0 w-full max-w-sm bg-app border-l border-line shadow-2xl flex flex-col translate-x-full transition-transform duration-300 ease-out">
+        <aside id="ad-panel" class="absolute inset-y-0 right-0 w-full max-w-sm bg-app border-l border-line shadow-2xl flex flex-col translate-x-full drawer-panel">
             <header class="px-5 py-4 border-b border-line bg-surface flex items-center justify-between gap-3 shrink-0">
                 <div class="flex items-center gap-2.5 text-accent">
                     ${icon("eventDone", "size-5")}
@@ -171,7 +172,7 @@ export function closeAppointmentDrawer() {
     isOpen = false;
     setTimeout(() => {
         if (!isOpen) $("appointment-drawer").classList.add("hidden");
-    }, 300);
+    }, 200); // the length of the drawer-panel slide
     lastFocused?.focus?.();
 }
 
@@ -207,12 +208,15 @@ export function initAppointmentDrawer(settings = {}) {
         if (action === "edit") options.onEdit(current);
         else if (action === "reschedule") options.onReschedule(current);
         else if (action === "sync") {
-            btn.disabled = true;
+            if (btn.disabled) return;
+            setButtonBusy(btn, true, { label: "Syncing..." });
             await options.onSync(current);
-            btn.disabled = false;
+            setButtonBusy(btn, false);
         } else {
+            // the page asks to confirm first, then shows the spinner on this button while it saves
+            if (btn.disabled) return;
             btn.disabled = true;
-            await options.onStatus(current, action);
+            await options.onStatus(current, action, btn);
             btn.disabled = false;
         }
     });

@@ -1,6 +1,7 @@
 import { supabase } from "../lib/supabase.js";
 import { initPage } from "../shared/page.js";
-import { skeletonBlock } from "../shared/skeleton.js";
+import { skeletonBlock, doneLoading } from "../shared/skeleton.js";
+import { togglePopover, closePopover, isPopoverHidden, flash, flashMatching } from "../shared/motion.js";
 import { initNewJobModal, openNewJobModal } from "../jobs/new-job-modal.js";
 import { openCustomerModal, openVehicleModal, deleteCustomer, deleteVehicle } from "./modals.js";
 import { printServiceHistory } from "./print-history.js";
@@ -108,7 +109,7 @@ async function loadCustomer() {
     if (error) {
         console.error("Could not load customer:", error);
         showMessage(`Couldn't load this customer. <button id="retry-btn" class="text-accent font-semibold hover:underline cursor-pointer">Try again</button>`);
-        $("retry-btn").addEventListener("click", reload);
+        $("retry-btn").addEventListener("click", () => reload());
         return false;
     }
 
@@ -172,7 +173,7 @@ function renderVehicles() {
     $("vehicles").innerHTML = vehicles
         .map(
             (v) => `
-        <article class="card rounded-xl p-5 flex items-start gap-4 relative">
+        <article data-vehicle-card="${v.vehicle_id}" class="card rounded-xl p-5 flex items-start gap-4 relative">
             <span class="size-12 shrink-0 rounded-lg bg-raised text-muted flex items-center justify-center">${icons.car}</span>
             <div class="min-w-0 flex-1">
                 <h3 class="font-display text-base font-semibold">${escapeHtml(vehicleName(v))}</h3>
@@ -203,7 +204,7 @@ function renderJobs() {
         .map((j) => {
             const status = statuses[j.status] ?? statuses.not_started;
             return `
-        <a href="/pages/jobs.html?job=${j.job_id}" class="flex flex-wrap sm:flex-nowrap items-center gap-x-4 gap-y-2 px-5 py-4 hover:bg-raised/60 transition">
+        <a href="/pages/jobs.html?job=${j.job_id}" class="flex flex-wrap sm:flex-nowrap items-center gap-x-4 gap-y-2 px-5 py-4 row-interactive">
             <span class="font-mono text-[11px] font-semibold px-2.5 py-1.5 rounded bg-inset border border-line text-muted shrink-0">#${shortId(j.job_id)}</span>
             <div class="min-w-0 flex-1 basis-56">
                 <p class="text-sm font-semibold line-clamp-1">${escapeHtml(j.problem_description)}</p>
@@ -225,10 +226,15 @@ function renderAll() {
     renderHeader();
     renderVehicles();
     renderJobs();
+    doneLoading($("content")); // fades in the first time, when it replaces the skeletons
 }
 
-async function reload() {
-    if (await loadCustomer()) renderAll();
+// highlight: what to softly highlight after a save, e.g. "#customer-card" or a vehicle card
+async function reload(highlight = null) {
+    if (!(await loadCustomer())) return;
+    renderAll();
+    if (highlight === "last-vehicle") flash($("vehicles").querySelector("[data-vehicle-card]:last-of-type"));
+    else flashMatching(highlight);
 }
 
 // ---------- export ----------
@@ -270,29 +276,30 @@ function exportProfile() {
 // ---------- menus ----------
 
 function closeMenus() {
-    $("more-menu").classList.add("hidden");
+    closePopover($("more-menu"));
     $("more-btn").setAttribute("aria-expanded", "false");
-    document.querySelectorAll("[data-vehicle-menu]").forEach((m) => m.classList.add("hidden"));
+    document.querySelectorAll("[data-vehicle-menu]").forEach((m) => closePopover(m));
     document.querySelectorAll("[data-vehicle-menu-btn]").forEach((b) => b.setAttribute("aria-expanded", "false"));
 }
 
 // ---------- events ----------
 
-const openEdit = () => openCustomerModal({ customer, onSaved: reload });
+const openEdit = () => openCustomerModal({ customer, onSaved: () => reload("#customer-card") });
 
 function setupEvents() {
     $("edit-btn").addEventListener("click", openEdit);
     $("new-job-btn").addEventListener("click", () => openNewJobModal({ customerId: customer.customer_id }));
     $("add-vehicle-btn").addEventListener("click", () =>
-        openVehicleModal({ customerId, customerName: customer.full_name, onSaved: reload }),
+        // a new vehicle goes at the end of the list (they're in the order they were added)
+        openVehicleModal({ customerId, customerName: customer.full_name, onSaved: () => reload("last-vehicle") }),
     );
 
     // top ⋮ menu
     $("more-btn").addEventListener("click", (event) => {
         event.stopPropagation();
-        const opening = $("more-menu").classList.contains("hidden");
+        const opening = isPopoverHidden($("more-menu"));
         closeMenus();
-        $("more-menu").classList.toggle("hidden", !opening);
+        togglePopover($("more-menu"), opening);
         $("more-btn").setAttribute("aria-expanded", String(opening));
     });
     $("edit-details-btn").addEventListener("click", () => {
@@ -325,9 +332,9 @@ function setupEvents() {
         if (menuBtn) {
             event.stopPropagation();
             const menu = menuBtn.parentElement.querySelector("[data-vehicle-menu]");
-            const opening = menu.classList.contains("hidden");
+            const opening = isPopoverHidden(menu);
             closeMenus();
-            menu.classList.toggle("hidden", !opening);
+            togglePopover(menu, opening);
             menuBtn.setAttribute("aria-expanded", String(opening));
             return;
         }
@@ -339,7 +346,7 @@ function setupEvents() {
         if (!vehicle) return;
 
         if (option.dataset.vehicleAction === "edit") {
-            openVehicleModal({ customerId, customerName: customer.full_name, vehicle, onSaved: reload });
+            openVehicleModal({ customerId, customerName: customer.full_name, vehicle, onSaved: () => reload(`[data-vehicle-card="${vehicle.vehicle_id}"]`) });
         } else if (option.dataset.vehicleAction === "job") {
             openNewJobModal({ customerId: customer.customer_id, vehicleId: vehicle.vehicle_id });
         } else if (option.dataset.vehicleAction === "delete" && isAdmin) {
@@ -372,7 +379,7 @@ async function main() {
     isAdmin = page.profile.role === "admin";
 
     // the same new job modal as the jobs page, opened with this customer already picked
-    initNewJobModal({ userId: page.user.id, onCreated: reload });
+    initNewJobModal({ userId: page.user.id, onCreated: (jobId) => reload(`#jobs a[href$="job=${jobId}"]`) });
 
     setupEvents();
     if (await loading) renderAll();

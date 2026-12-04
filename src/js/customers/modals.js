@@ -13,6 +13,7 @@
 import { supabase } from "../lib/supabase.js";
 import { showToast } from "../shared/toast.js";
 import { confirmDialog, isConfirmOpen } from "../shared/confirm-dialog.js";
+import { setButtonBusy, fadeOut } from "../shared/motion.js";
 import { escapeHtml, vehicleName, initials, avatarClass, shortId } from "./utils.js";
 
 // matches the check constraint on customers.phone_number
@@ -126,11 +127,12 @@ function vehicleFields(v = {}, { required = true, caps = false } = {}) {
  */
 function createModal({ icon, title, subtitle, bodyHtml, submitLabel, compact = false, discardTitle = "Discard your changes?" }) {
     const el = document.createElement("div");
-    el.className = "fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm overflow-y-auto";
+    // the dark layer fades in and the box pops in (both skipped with reduced motion)
+    el.className = "fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm overflow-y-auto motion-safe:animate-fade-in";
     el.setAttribute("role", "dialog");
     el.setAttribute("aria-modal", "true");
     el.innerHTML = `
-        <form novalidate class="relative w-full ${compact ? "max-w-xl" : "max-w-3xl"} my-8 flex flex-col max-h-[90vh] bg-surface border border-line-strong rounded-2xl shadow-2xl shadow-black/50 overflow-hidden">
+        <form novalidate class="relative w-full ${compact ? "max-w-xl" : "max-w-3xl"} my-8 motion-safe:animate-pop-in flex flex-col max-h-[90vh] bg-surface border border-line-strong rounded-2xl shadow-2xl shadow-black/50 overflow-hidden">
             <header class="flex items-center justify-between gap-4 px-6 shrink-0 ${compact ? "pt-6 pb-2" : "py-5 border-b border-line bg-table-head"}">
                 <div class="flex items-center gap-3">
                     ${icon.startsWith("<span") ? icon : `<span class="size-9 rounded-xl bg-accent/15 border border-accent/40 text-accent flex items-center justify-center shadow-[0_0_15px_rgba(20,184,166,0.2)]">${icon}</span>`}
@@ -161,7 +163,6 @@ function createModal({ icon, title, subtitle, bodyHtml, submitLabel, compact = f
     const top = el.querySelector("[data-top]");
     const notice = el.querySelector("[data-notice]");
     const submit = el.querySelector("[data-submit]");
-    let label = submitLabel;
     let busy = false;
 
     // what the form held when it opened, so we can tell if the user changed anything
@@ -169,11 +170,13 @@ function createModal({ icon, title, subtitle, bodyHtml, submitLabel, compact = f
     const startValues = snapshot();
     const hasChanges = () => snapshot() !== startValues;
 
-    // closes straight away; used after a successful save
+    // closes without asking; used after a successful save. it stops taking clicks and keys at once,
+    // then fades out and is removed
     function close() {
         document.removeEventListener("keydown", onKey);
         document.body.classList.remove("overflow-hidden");
-        el.remove();
+        el.classList.add("pointer-events-none");
+        fadeOut(el, () => el.remove());
     }
 
     // the x, cancel, clicking outside and escape all come here: ask first if anything was typed
@@ -234,12 +237,10 @@ function createModal({ icon, title, subtitle, bodyHtml, submitLabel, compact = f
     // while saving, the modal can't be closed and the save button is disabled
     function setBusy(isBusy) {
         busy = isBusy;
-        submit.disabled = isBusy;
-        submit.textContent = isBusy ? "Saving..." : label;
+        setButtonBusy(submit, isBusy);
     }
 
     function setSubmitLabel(text) {
-        label = text;
         submit.textContent = text;
     }
 

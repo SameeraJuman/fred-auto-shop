@@ -1,5 +1,6 @@
 import { supabase } from "../lib/supabase.js";
 import { cacheProfile, clearCachedProfile } from "../shared/profile-cache.js";
+import { setButtonBusy } from "../shared/motion.js";
 
 const form = document.getElementById("login-form");
 const emailInput = document.getElementById("email");
@@ -37,8 +38,7 @@ form.addEventListener("submit", async (event) => {
     event.preventDefault();
 
     errorMessage.classList.add("hidden");
-    signinButton.disabled = true;
-    signinButton.textContent = "Signing in...";
+    setButtonBusy(signinButton, true, { label: "Signing in..." });
 
     try {
         const { data, error } = await supabase.auth.signInWithPassword({
@@ -80,7 +80,6 @@ form.addEventListener("submit", async (event) => {
         clearCachedProfile();
         await supabase.auth.signOut();
 
-        signinButton.disabled = false;
-        signinButton.textContent = "Sign in";
+        setButtonBusy(signinButton, false);
     }
 });

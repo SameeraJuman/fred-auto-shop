@@ -3,7 +3,8 @@
 
 import { supabase } from "../lib/supabase.js";
 import { initPage } from "../shared/page.js";
-import { skeletonBlock } from "../shared/skeleton.js";
+import { skeletonBlock, doneLoading } from "../shared/skeleton.js";
+import { setButtonBusy, flashMatching } from "../shared/motion.js";
 import { showToast } from "../shared/toast.js";
 import { confirmDialog, isConfirmOpen } from "../shared/confirm-dialog.js";
 import {
@@ -107,6 +108,9 @@ async function loadAppointments(pending = fetchAppointments()) {
 
 const findAppointment = (id) => state.appointments.find((a) => a.appointment_id === id);
 
+// soft highlight on an appointment that was just saved (its list card or calendar entry)
+const flashAppointment = (id) => id && flashMatching(`[data-open="${id}"]`);
+
 // ---------- actions ----------
 
 // saves a change to one appointment, syncs google calendar when asked, then reloads the page
@@ -124,6 +128,7 @@ async function updateAppointment(appointment, changes, message, syncAction = nul
     showToast(message, appointment.customers?.full_name ?? "");
     if (syncAction) await syncAppointment(appointment.appointment_id, syncAction);
     await loadAppointments();
+    flashAppointment(appointment.appointment_id);
     return true;
 }
 
@@ -133,9 +138,11 @@ async function retrySync(appointment) {
     if (ok) showToast("Synced to Google Calendar", appointment.customers?.full_name ?? "");
     else showToast("Still not synced to Google Calendar", error, "error");
     await loadAppointments();
+    flashAppointment(appointment.appointment_id);
 }
 
-async function setStatus(appointment, status) {
+// button: the one that was clicked, which shows a spinner once the change is confirmed
+async function setStatus(appointment, status, button = null) {
     const copy = {
         cancelled: {
             title: "Cancel this appointment?",
@@ -168,7 +175,12 @@ async function setStatus(appointment, status) {
     if (!(await confirmDialog(dialog))) return;
 
     // cancelled ones come off the calendar; completed and missed ones stay on it as a record
-    await updateAppointment(appointment, { status }, done, status === "cancelled" ? "delete" : null);
+    setButtonBusy(button, true);
+    try {
+        await updateAppointment(appointment, { status }, done, status === "cancelled" ? "delete" : null);
+    } finally {
+        setButtonBusy(button, false);
+    }
 }
 
 // the calendar event's popup follows the reminder, so this updates the event too
@@ -180,6 +192,7 @@ async function toggleReminder(appointment) {
 // ---------- heading counts and period ----------
 function renderCounts() {
     if (state.loading) return; // the html starts with skeletons here
+    doneLoading($("total-count"), $("range-count"));
     const today = new Date();
     const [start, end] = periodBounds();
     const containsToday = today >= start && today < end;
@@ -305,7 +318,7 @@ function card(appointment) {
     return `
         <article data-open="${appointment.appointment_id}" tabindex="0" role="button"
             aria-label="Open appointment for ${escapeHtml(name)}"
-            class="group card px-4 py-4 flex items-center gap-4 cursor-pointer hover:bg-raised hover:border-line-strong transition focus:outline-none focus-visible:border-accent">
+            class="group card card-interactive px-4 py-4 flex items-center gap-4 focus:outline-none focus-visible:border-accent">
 
             <!-- date -->
             <div class="w-12 shrink-0 flex flex-col items-center justify-center text-center">${dateBlock(appointment)}</div>
@@ -381,7 +394,7 @@ function renderList() {
         $("appointment-list").innerHTML = listSkeleton();
         return;
     }
-    $("appointment-list").removeAttribute("aria-busy");
+    doneLoading($("appointment-list"));
 
     const list = listedAppointments();
 
@@ -464,7 +477,8 @@ function renderCalendar() {
 
     html += "</div></div>";
     $("appointment-calendar").innerHTML = html;
-    $("appointment-calendar").toggleAttribute("aria-busy", state.loading);
+    if (state.loading) $("appointment-calendar").setAttribute("aria-busy", "true");
+    else doneLoading($("appointment-calendar"));
 }
 
 // ---------- page ----------
@@ -547,11 +561,21 @@ function setupEvents() {
             e.stopPropagation();
             const appointment = findAppointment(action.dataset.id);
             if (!appointment || action.disabled) return;
-            action.disabled = true;
-            if (action.dataset.action === "reminder") await toggleReminder(appointment);
-            if (action.dataset.action === "cancel") await setStatus(appointment, "cancelled");
-            if (action.dataset.action === "sync") await retrySync(appointment);
-            action.disabled = false;
+            if (action.dataset.action === "cancel") {
+                // asks first; the spinner starts once they confirm
+                action.disabled = true;
+                await setStatus(appointment, "cancelled", action);
+                action.disabled = false;
+                return;
+            }
+            // the reminder bell and sync retry save straight away: spinner only, they're small buttons
+            setButtonBusy(action, true, { label: null });
+            try {
+                if (action.dataset.action === "reminder") await toggleReminder(appointment);
+                if (action.dataset.action === "sync") await retrySync(appointment);
+            } finally {
+                setButtonBusy(action, false);
+            }
             return;
         }
         const cardEl = e.target.closest("[data-open]");
@@ -639,6 +663,7 @@ async function init() {
                 state.cursor = startOfDay(new Date(saved.appointment_datetime));
                 render();
             }
+            flashAppointment(appointmentId);
         },
     });
 

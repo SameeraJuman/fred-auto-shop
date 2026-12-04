@@ -4,7 +4,8 @@
 
 import { supabase } from "../lib/supabase.js";
 import { initPage } from "../shared/page.js";
-import { skeletonBlock, skeletonRows, doneLoading } from "../shared/skeleton.js";
+import { skeletonBlock, skeletonRows, markLoading, doneLoading } from "../shared/skeleton.js";
+import { togglePopover, isPopoverHidden, flashMatching } from "../shared/motion.js";
 import { showToast } from "../shared/toast.js";
 // missed appointments are rescheduled with the appointments page's own box, which books a new
 // appointment (and its google calendar event) and leaves the missed row in the report
@@ -32,6 +33,7 @@ let me = null;           // the signed in admin's profile
 let sales = [];          // sales in the current period, kept for the csv export
 let loadCount = 0;       // stops an older, slower load from overwriting a newer one
 let missedRows = [];     // missed appointments on screen, so the reschedule box can find them
+let rescheduling = null; // missed appointment open in the reschedule box, highlighted after it's saved
 let rebooked = new Map(); // missed appointment id -> date of the upcoming appointment booked for it
 
 const $ = (id) => document.getElementById(id);
@@ -307,7 +309,7 @@ function renderChart(range, completed) {
 // ---------- status breakdown ----------
 
 function renderStatusBreakdown(rows) {
-    $("status-donut").classList.remove("animate-pulse");
+    $("status-donut").classList.remove("motion-safe:animate-pulse");
     const counts = Object.fromEntries(rows.map((r) => [r.status, r.job_count]));
     const total = rows.reduce((sum, r) => sum + r.job_count, 0);
     $("status-total").textContent = total;
@@ -501,7 +503,7 @@ function renderMissed(rows) {
     doneLoading($("missed-body"));
     $("missed-body").innerHTML = rows
         .map((a) => `
-        <tr class="odd:bg-row even:bg-row-alt">
+        <tr data-id="${a.appointment_id}" class="odd:bg-row even:bg-row-alt">
             <td class="px-5 py-4">
                 <p class="text-sm font-semibold">${escapeHtml(a.customers?.full_name ?? "—")}</p>
                 <p class="text-xs text-muted">${escapeHtml(a.contact_number)}</p>
@@ -533,7 +535,15 @@ const inlineSkeleton = (size) => skeletonBlock(size, { inline: true });
 const BAR_HEIGHTS = [35, 60, 45, 75, 30, 55, 40, 65, 50, 70];
 
 // every card, chart and table back to placeholders; runs on the first load and when the period changes
+// cards, charts and totals that fade in when the report arrives (the two table bodies are marked by skeletonRows)
+const REPORT_PARTS = [
+    "stat-completed", "stat-customers", "stat-turnaround", "stat-missed", "stat-revenue",
+    "change-completed", "change-customers", "change-turnaround", "change-missed", "change-revenue",
+    "chart-summary", "jobs-chart", "status-total", "status-list", "sales-total", "sales-count", "revenue-chart", "missed-summary",
+];
+
 function showSkeletons(range) {
+    markLoading(...REPORT_PARTS.map((id) => $(id)));
     ["completed", "customers", "turnaround", "missed"].forEach((key) => ($(`stat-${key}`).innerHTML = inlineSkeleton("h-8 w-12")));
     $("stat-revenue").innerHTML = inlineSkeleton("h-7 w-32");
     ["completed", "customers", "turnaround", "missed", "revenue"].forEach((key) => {
@@ -554,7 +564,7 @@ function showSkeletons(range) {
         .join("");
 
     $("status-donut").style.background = "";
-    $("status-donut").classList.add("animate-pulse");
+    $("status-donut").classList.add("motion-safe:animate-pulse");
     $("status-total").innerHTML = inlineSkeleton("h-6 w-10");
     $("status-list").innerHTML = Object.keys(statuses)
         .map(() => `<li class="flex items-center justify-between gap-2" aria-hidden="true">${skeletonBlock("h-[26px] w-28 rounded-full")}${skeletonBlock("h-3 w-12")}</li>`)
@@ -580,7 +590,7 @@ function showLoadFailed() {
     });
     $("chart-summary").textContent = "";
     $("jobs-chart").innerHTML = "";
-    $("status-donut").classList.remove("animate-pulse");
+    $("status-donut").classList.remove("motion-safe:animate-pulse");
     $("status-total").textContent = "—";
     $("status-list").innerHTML = "";
     $("sales-total").textContent = "—";
@@ -670,6 +680,7 @@ async function refresh(allowed = true) {
     renderSales(sales, now.revenue);
     renderRevenueChart(range, sales);
     renderMissed(now.missed);
+    doneLoading(...REPORT_PARTS.map((id) => $(id)));
 }
 
 // ---------- export and print ----------
@@ -731,7 +742,12 @@ function setupReschedule() {
         userId: me.profile_id,
         // the overlap warning needs upcoming appointments, which this page doesn't load
         getAppointments: () => [],
-        onSaved: () => refresh(),
+        // reload, then highlight the missed appointment's row (it now shows "rebooked")
+        onSaved: async () => {
+            const id = rescheduling;
+            await refresh();
+            if (id) flashMatching(`#missed-body tr[data-id="${id}"]`);
+        },
     });
 
     // one listener on the table body for every reschedule button
@@ -739,21 +755,23 @@ function setupReschedule() {
         const btn = event.target.closest("[data-reschedule]");
         if (!btn) return;
         const missed = missedRows.find((a) => a.appointment_id === btn.dataset.reschedule);
-        if (missed) openRescheduleAppointment(missed);
+        if (!missed) return;
+        rescheduling = missed.appointment_id;
+        openRescheduleAppointment(missed);
     });
 }
 
 // ---------- export menu ----------
 
 function setExportMenu(open) {
-    $("export-menu").classList.toggle("hidden", !open);
+    togglePopover($("export-menu"), open);
     $("export-btn").setAttribute("aria-expanded", String(open));
     $("export-arrow").classList.toggle("rotate-180", open);
     if (open) $("export-menu").querySelector("[data-export]").focus();
 }
 
 function setupExportMenu() {
-    const isOpen = () => !$("export-menu").classList.contains("hidden");
+    const isOpen = () => !isPopoverHidden($("export-menu"));
 
     $("export-btn").addEventListener("click", () => setExportMenu(!isOpen()));
 

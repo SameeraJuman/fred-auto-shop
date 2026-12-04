@@ -8,6 +8,8 @@
 import { supabase } from "../lib/supabase.js";
 import { confirmDialog, isConfirmOpen } from "../shared/confirm-dialog.js";
 import { matchesShortcut, shortcutHint, shortcutAria } from "../shared/shortcuts.js";
+import { showToast } from "../shared/toast.js";
+import { openPopover, closePopover, isPopoverHidden, setButtonBusy, spinner } from "../shared/motion.js";
 
 const BUCKET = "job-photos";
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024; // same 5 mb limit as the storage bucket
@@ -122,9 +124,9 @@ function drawerShell() {
     return `
     <div id="job-drawer" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-labelledby="jd-title">
         <!-- dark backdrop, clicking it closes the drawer -->
-        <div data-jd-backdrop class="absolute inset-0 bg-black/60 backdrop-blur-[2px] opacity-0 transition-opacity duration-300"></div>
+        <div data-jd-backdrop class="absolute inset-0 bg-black/60 backdrop-blur-[2px] opacity-0 overlay-backdrop"></div>
 
-        <aside id="jd-panel" class="absolute inset-y-0 right-0 w-full max-w-2xl bg-app border-l border-line shadow-2xl flex flex-col translate-x-full transition-transform duration-300 ease-out">
+        <aside id="jd-panel" class="absolute inset-y-0 right-0 w-full max-w-2xl bg-app border-l border-line shadow-2xl flex flex-col translate-x-full drawer-panel">
 
             <!-- header -->
             <header class="px-6 py-4 border-b border-line bg-surface flex items-center justify-between gap-3 shrink-0">
@@ -258,14 +260,6 @@ function drawerShell() {
                     <button type="button" id="jd-confirm-delete" class="btn bg-status-overdue/10 text-status-overdue border border-status-overdue/40 hover:bg-status-overdue/20 py-2 text-xs uppercase tracking-wider">${icon("trash")} Delete</button>
                 </div>
             </div>
-        </div>
-    </div>
-
-    <!-- success message, outside the drawer so it stays after the drawer closes -->
-    <div id="jd-toast" role="status" class="fixed bottom-6 right-6 z-[60] translate-y-24 opacity-0 pointer-events-none transition duration-300">
-        <div class="bg-surface border border-accent/40 rounded-xl shadow-2xl px-4 py-3 flex items-center gap-3">
-            <span class="size-7 rounded-full bg-accent/20 text-accent flex items-center justify-center">${icon("check", "size-5")}</span>
-            <p id="jd-toast-text" class="text-xs font-bold text-ink"></p>
         </div>
     </div>`;
 }
@@ -629,7 +623,7 @@ function renderPartsMenu() {
                 </button>`).join("")
             : `<p class="px-3 py-2.5 text-xs text-muted">${partsCatalog.length ? "No matching parts" : "No parts in the parts list yet"}</p>`) +
         `<p class="px-3 py-2 bg-inset text-[11px] text-muted font-mono text-center">Part not listed? Ask an admin to add it.</p>`;
-    $("jd-parts-menu").classList.remove("hidden");
+    if (isPopoverHidden($("jd-parts-menu"))) openPopover($("jd-parts-menu"));
 }
 
 function addPart(partId) {
@@ -639,7 +633,7 @@ function addPart(partId) {
     draft.noShopParts = false;
     if ($("jd-no-parts")) $("jd-no-parts").checked = false;
     $("jd-parts-search").value = "";
-    $("jd-parts-menu").classList.add("hidden");
+    closePopover($("jd-parts-menu"));
     renderPartsList();
     refresh();
 }
@@ -668,7 +662,7 @@ function renderPhotos() {
             ? list.map((p) => `
                 <figure class="group relative bg-app border border-line hover:border-accent/50 rounded-lg overflow-hidden transition">
                     <button type="button" data-view-photo="${p.photo_id}" class="block w-full aspect-video bg-raised cursor-zoom-in">
-                        ${p.url ? `<img src="${p.url}" alt="${g.label} photo" loading="lazy" class="size-full object-cover group-hover:scale-105 transition-transform duration-300" />`
+                        ${p.url ? `<img src="${p.url}" alt="${g.label} photo" loading="lazy" class="size-full object-cover motion-safe:group-hover:scale-105 transition-transform duration-200 ease-out" />`
                                 : `<span class="text-[11px] text-muted">Preview unavailable</span>`}
                     </button>
                     ${canDelete() ? `
@@ -718,7 +712,7 @@ async function uploadPhoto(file) {
         return;
     }
 
-    setUploadStatus(`<span class="flex items-center gap-2"><span class="size-3 rounded-full border-2 border-accent border-t-transparent animate-spin"></span>Uploading ${escapeHtml(file.name)}...</span>`);
+    setUploadStatus(`<span class="flex items-center gap-2"><span class="text-accent">${spinner("size-3.5")}</span>Uploading ${escapeHtml(file.name)}...</span>`);
 
     const ext = file.type === "image/png" ? "png" : "jpg";
     const path = `${job.job_id}/${type}/${crypto.randomUUID()}.${ext}`;
@@ -752,18 +746,28 @@ async function uploadPhoto(file) {
     showToast(`${type[0].toUpperCase()}${type.slice(1)} photo added`);
 }
 
+// the drawer's own boxes (photo delete, admin edit): the dark layer fades in and the box pops in
+function openOverlay(layer) {
+    openPopover(layer, { display: "flex", effect: "fade" });
+    openPopover(layer.firstElementChild);
+}
+
+function closeOverlay(layer) {
+    closePopover(layer, { display: "flex", effect: "fade" });
+}
+
 // photo id waiting for the delete confirmation
 let pendingDelete = null;
 
 function askDeletePhoto(photoId) {
     pendingDelete = photoId;
     $("jd-confirm-error").classList.add("hidden");
-    $("jd-confirm").classList.replace("hidden", "flex");
+    openOverlay($("jd-confirm"));
 }
 
 function closeConfirm() {
     pendingDelete = null;
-    $("jd-confirm").classList.replace("flex", "hidden");
+    closeOverlay($("jd-confirm"));
 }
 
 async function deletePhoto() {
@@ -771,11 +775,11 @@ async function deletePhoto() {
     if (!photo) return closeConfirm();
 
     const btn = $("jd-confirm-delete");
-    btn.disabled = true;
+    setButtonBusy(btn, true, { label: "Deleting..." });
 
     // remove the record first; it fails if a payment record still points at this receipt
     const { error } = await supabase.from("job_photos").delete().eq("photo_id", photo.photo_id);
-    btn.disabled = false;
+    setButtonBusy(btn, false);
 
     if (error) {
         console.error("Could not delete photo:", error);
@@ -805,7 +809,7 @@ function showViewer(photoId) {
     const list = orderedPhotos();
     viewerIndex = Math.max(0, list.findIndex((p) => p.photo_id === photoId));
     renderViewer();
-    $("jd-viewer").classList.replace("hidden", "flex");
+    openPopover($("jd-viewer"), { display: "flex", effect: "fade" });
 }
 
 function renderViewer() {
@@ -826,8 +830,8 @@ function stepViewer(step) {
     renderViewer();
 }
 
-const viewerOpen = () => !$("jd-viewer").classList.contains("hidden");
-const closeViewer = () => $("jd-viewer").classList.replace("flex", "hidden");
+const viewerOpen = () => !isPopoverHidden($("jd-viewer"));
+const closeViewer = () => closePopover($("jd-viewer"), { display: "flex", effect: "fade" });
 
 // ---------- status ----------
 function updateStatusLook() {
@@ -852,8 +856,9 @@ function updateStatusLook() {
 
 function toggleStatusMenu(show) {
     const menu = $("jd-status-menu");
-    const open = show ?? menu.classList.contains("hidden");
-    menu.classList.toggle("hidden", !open);
+    const open = show ?? isPopoverHidden(menu);
+    if (open) openPopover(menu);
+    else closePopover(menu);
     $("jd-status-btn").setAttribute("aria-expanded", String(open));
 }
 
@@ -1038,10 +1043,11 @@ async function saveJobFields({ includeStatus }) {
     return error;
 }
 
+// spinner on the button that was pressed; refresh() keeps both disabled while busy
 function setBusy(busy, label) {
     isBusy = busy;
-    setLabel($("jd-save"), busy && label === "save" ? "Saving..." : "Save changes");
-    $("jd-deliver").lastChild.textContent = busy && label === "deliver" ? " Delivering..." : " Mark as delivered";
+    if (busy) setButtonBusy(label === "deliver" ? $("jd-deliver") : $("jd-save"), true, { label: label === "deliver" ? "Delivering..." : "Saving..." });
+    else ["jd-save", "jd-deliver"].forEach((id) => setButtonBusy($(id), false));
     refresh();
 }
 
@@ -1217,7 +1223,7 @@ function openEdit(kind) {
             <p class="text-[11px] text-muted">Changes show up in the reports straight away.</p>`;
     }
 
-    $("jd-edit").classList.replace("hidden", "flex");
+    openOverlay($("jd-edit"));
     $("jd-edit-body").querySelector("input, textarea")?.focus();
 }
 
@@ -1225,8 +1231,11 @@ function closeEdit() {
     if (!editOpen()) return;
     if (editKind === "parts") draft.items = original.items.map((p) => ({ ...p })); // drop unsaved edits
     editKind = null;
-    $("jd-edit").classList.replace("flex", "hidden");
-    $("jd-edit-body").innerHTML = "";
+    closeOverlay($("jd-edit"));
+    // empty it once the fade-out is done; the parts editor reuses ids that must not linger
+    setTimeout(() => {
+        if (!editOpen()) $("jd-edit-body").innerHTML = "";
+    }, 150);
 }
 
 async function saveEdit(e) {
@@ -1239,11 +1248,9 @@ async function saveEdit(e) {
     if (kind === "parts") {
         if (snapshot(draft) === snapshot(original)) return closeEdit();
 
-        btn.disabled = true;
-        setLabel(btn, "Saving...");
+        setButtonBusy(btn, true);
         const error = await syncParts();
-        btn.disabled = false;
-        setLabel(btn, "Save");
+        setButtonBusy(btn, false);
 
         if (error) {
             console.error("Could not update parts:", error);
@@ -1251,7 +1258,7 @@ async function saveEdit(e) {
         }
         original.items = draft.items.map((p) => ({ ...p }));
         editKind = null; // keep the saved parts when the box closes
-        $("jd-edit").classList.replace("flex", "hidden");
+        closeOverlay($("jd-edit"));
         $("jd-parts-card").outerHTML = renderPartsCard();
         showToast("Parts used updated");
         return;
@@ -1262,13 +1269,11 @@ async function saveEdit(e) {
         if (!text) return setEditMessage("The problem description can't be empty.", "error");
         if (text === job.problem_description) return closeEdit();
 
-        btn.disabled = true;
-        setLabel(btn, "Saving...");
+        setButtonBusy(btn, true);
         // .select() returns the updated row, so a change blocked by row level security shows up as no rows
         const { data, error } = await supabase
             .from("jobs").update({ problem_description: text }).eq("job_id", job.job_id).select("problem_description");
-        btn.disabled = false;
-        setLabel(btn, "Save");
+        setButtonBusy(btn, false);
 
         if (error || !data?.length) {
             console.error("Could not update problem description:", error);
@@ -1291,8 +1296,7 @@ async function saveEdit(e) {
     if (!date) return setEditMessage("Pick the payment date.", "error");
     if (date > todayIso()) return setEditMessage("The payment date can't be in the future.", "error");
 
-    btn.disabled = true;
-    setLabel(btn, "Saving...");
+    setButtonBusy(btn, true);
 
     // .select() returns the updated row, so a change blocked by row level security shows up as no rows
     const { data, error } = await supabase
@@ -1301,8 +1305,7 @@ async function saveEdit(e) {
         .eq("sale_id", job.sale.sale_id)
         .select("sale_id, amount_paid, payment_date, receipt_photo_id");
 
-    btn.disabled = false;
-    setLabel(btn, "Save");
+    setButtonBusy(btn, false);
 
     if (error || !data?.length) {
         console.error("Could not update payment:", error);
@@ -1332,8 +1335,7 @@ async function deleteJob() {
     if (!sure || !isOpen) return;
 
     isBusy = true;
-    setLabel($("jd-delete"), "Deleting...");
-    $("jd-delete").disabled = true;
+    setButtonBusy($("jd-delete"), true, { label: "Deleting..." });
     refresh();
     setMessage("");
 
@@ -1342,8 +1344,7 @@ async function deleteJob() {
     const { data, error } = await supabase.from("jobs").delete().eq("job_id", job.job_id).select("job_id");
 
     isBusy = false;
-    setLabel($("jd-delete"), "Delete job");
-    $("jd-delete").disabled = false;
+    setButtonBusy($("jd-delete"), false);
     refresh();
 
     if (error || !data?.length) {
@@ -1365,16 +1366,6 @@ async function deleteJob() {
     hide();
     showToast("Job deleted");
     options.onSaved(job.job_id); // reloads the jobs table
-}
-
-// ---------- success message ----------
-let toastTimer = null;
-function showToast(text) {
-    const toast = $("jd-toast");
-    $("jd-toast-text").textContent = text;
-    toast.classList.remove("translate-y-24", "opacity-0");
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toast.classList.add("translate-y-24", "opacity-0"), 3500);
 }
 
 // ---------- open / close ----------
@@ -1400,7 +1391,7 @@ function hide() {
     isOpen = false;
     setTimeout(() => {
         if (!isOpen) $("job-drawer").classList.add("hidden");
-    }, 300);
+    }, 200); // the length of the drawer-panel slide
     lastFocused?.focus?.();
 }
 
@@ -1525,7 +1516,7 @@ export function initJobDrawer({ userId, isAdmin = false, onSaved = () => {} } = 
         // parts
         const pick = t.closest("[data-pick-part]");
         if (pick) return addPart(pick.dataset.pickPart);
-        if (!t.closest("#jd-parts-search") && !t.closest("#jd-parts-menu")) $("jd-parts-menu")?.classList.add("hidden");
+        if (!t.closest("#jd-parts-search") && !t.closest("#jd-parts-menu")) closePopover($("jd-parts-menu"));
 
         const step = t.closest("[data-qty-step]");
         if (step) {
@@ -1655,11 +1646,11 @@ export function initJobDrawer({ userId, isAdmin = false, onSaved = () => {} } = 
         if (pendingDelete) return closeConfirm();
         if (editOpen()) {
             // the parts search menu closes first, then the edit box
-            if ($("jd-parts-menu") && !$("jd-parts-menu").classList.contains("hidden")) return $("jd-parts-menu").classList.add("hidden");
+            if ($("jd-parts-menu") && !isPopoverHidden($("jd-parts-menu"))) return closePopover($("jd-parts-menu"));
             return closeEdit();
         }
-        if (!$("jd-status-menu").classList.contains("hidden")) return toggleStatusMenu(false);
-        if ($("jd-parts-menu") && !$("jd-parts-menu").classList.contains("hidden")) return $("jd-parts-menu").classList.add("hidden");
+        if (!isPopoverHidden($("jd-status-menu"))) return toggleStatusMenu(false);
+        if ($("jd-parts-menu") && !isPopoverHidden($("jd-parts-menu"))) return closePopover($("jd-parts-menu"));
         closeJobDrawer();
     });
 

@@ -1,11 +1,11 @@
 import { supabase } from "../lib/supabase.js";
 import { clearCachedProfile } from "../shared/profile-cache.js";
+import { setButtonBusy } from "../shared/motion.js";
 
 const form = document.getElementById("password-form");
 const newPassword = document.getElementById("new-password");
 const confirmPassword = document.getElementById("confirm-password");
 const saveButton = document.getElementById("save-button");
-const buttonText = document.getElementById("button-text");
 const formMessage = document.getElementById("form-message");
 
 let activationReady = false;
@@ -101,8 +101,7 @@ form.addEventListener("submit", async (event) => {
         return;
     }
 
-    saveButton.disabled = true;
-    buttonText.textContent = "Saving...";
+    setButtonBusy(saveButton, true);
 
     try {
         const { data, error } = await supabase.functions.invoke(
@@ -130,8 +129,7 @@ form.addEventListener("submit", async (event) => {
     } catch (error) {
         console.error("Activation error:", error);
         showMessage(error.message || "Unable to complete activation.");
-        saveButton.disabled = false;
-        buttonText.textContent = "Save password";
+        setButtonBusy(saveButton, false);
     }
 });
 

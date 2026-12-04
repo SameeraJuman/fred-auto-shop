@@ -8,6 +8,8 @@
 import { supabase } from "../lib/supabase.js";
 import { confirmDialog, isConfirmOpen } from "../shared/confirm-dialog.js";
 import { matchesShortcut, shortcutHint, shortcutAria } from "../shared/shortcuts.js";
+import { showToast } from "../shared/toast.js";
+import { setButtonBusy } from "../shared/motion.js";
 
 // same rule as the customers.phone_number check in the database
 const PHONE_PATTERN = /^[0-9+ -]{7,20}$/;
@@ -25,7 +27,6 @@ const ICONS = {
     schedule: "M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z",
     error: "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z",
     chevronDown: "M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z",
-    checkCircle: "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z",
 };
 
 function icon(name, size = "size-4") {
@@ -85,12 +86,12 @@ function modalShell() {
     return `
     <div id="new-job-modal" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-labelledby="new-job-title">
         <!-- dark backdrop, clicking it closes the modal -->
-        <div data-modal-backdrop class="absolute inset-0 bg-black/60 backdrop-blur-[2px] opacity-0 transition-opacity duration-200"></div>
+        <div data-modal-backdrop class="absolute inset-0 bg-black/60 backdrop-blur-[2px] opacity-0 overlay-backdrop"></div>
 
         <div class="absolute inset-0 overflow-y-auto p-4 flex pointer-events-none">
             <form id="new-job-form" novalidate
                 class="pointer-events-auto relative m-auto w-full max-w-2xl bg-app border border-line rounded-2xl shadow-2xl overflow-hidden
-                       flex flex-col max-h-[92vh] opacity-0 scale-95 transition duration-200">
+                       flex flex-col max-h-[92vh] opacity-0 scale-95 modal-panel">
 
                 <!-- header -->
                 <header class="px-6 py-4 border-b border-line bg-surface flex items-center justify-between gap-3 shrink-0">
@@ -370,8 +371,7 @@ async function saveNewCustomer() {
     }
 
     const btn = $("new-customer-save");
-    btn.disabled = true;
-    btn.textContent = "Adding...";
+    setButtonBusy(btn, true, { label: "Adding..." });
 
     const { data, error } = await supabase
         .from("customers")
@@ -379,8 +379,7 @@ async function saveNewCustomer() {
         .select("customer_id, full_name, phone_number")
         .single();
 
-    btn.disabled = false;
-    btn.textContent = "Add customer";
+    setButtonBusy(btn, false);
 
     if (error) {
         console.error("Could not add customer:", error);
@@ -423,8 +422,7 @@ async function saveNewVehicle() {
     }
 
     const btn = $("new-vehicle-save");
-    btn.disabled = true;
-    btn.textContent = "Adding...";
+    setButtonBusy(btn, true, { label: "Adding..." });
 
     const { data, error } = await supabase
         .from("vehicles")
@@ -432,8 +430,7 @@ async function saveNewVehicle() {
         .select("vehicle_id, make, model, year, plate_number")
         .single();
 
-    btn.disabled = false;
-    btn.textContent = "Add vehicle";
+    setButtonBusy(btn, false);
 
     if (error) {
         console.error("Could not add vehicle:", error);
@@ -537,8 +534,7 @@ async function save(e) {
 
     isSaving = true;
     const btn = $("new-job-save");
-    btn.disabled = true;
-    btn.querySelector("[data-btn-label]").textContent = "Saving...";
+    setButtonBusy(btn, true);
     setFooterMessage(DEFAULT_FOOTER);
 
     // status and registered_at use the database defaults (not_started, now())
@@ -556,8 +552,7 @@ async function save(e) {
         .single();
 
     isSaving = false;
-    btn.disabled = false;
-    btn.querySelector("[data-btn-label]").textContent = "Save job";
+    setButtonBusy(btn, false);
 
     if (error) {
         console.error("Could not create job:", error);
@@ -569,32 +564,6 @@ async function save(e) {
     showToast("Job created", "Added to the active jobs list as Not Started");
     options.onCreated(data.job_id);
 }
-
-// ---------- success message ----------
-
-// small message in the bottom right that slides in, then hides itself after a few seconds
-let toastTimer = null;
-function showToast(title, subtitle) {
-    const toast = $("new-job-toast");
-    toast.querySelector("[data-toast-title]").textContent = title;
-    toast.querySelector("[data-toast-subtitle]").textContent = subtitle;
-    toast.classList.remove("translate-y-24", "opacity-0");
-
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toast.classList.add("translate-y-24", "opacity-0"), 3500);
-}
-
-const toastShell = () => `
-    <div id="new-job-toast" role="status"
-        class="fixed bottom-6 right-6 z-50 translate-y-24 opacity-0 pointer-events-none transition duration-300">
-        <div class="bg-surface border border-accent/40 rounded-xl shadow-2xl px-4 py-3 flex items-center gap-3">
-            <span class="size-7 rounded-full bg-accent/20 text-accent flex items-center justify-center">${icon("checkCircle", "size-5")}</span>
-            <div>
-                <p data-toast-title class="text-xs font-bold text-ink"></p>
-                <p data-toast-subtitle class="text-[11px] text-accent"></p>
-            </div>
-        </div>
-    </div>`;
 
 // ---------- open / close ----------
 
@@ -694,7 +663,7 @@ export async function closeNewJobModal() {
 // ---------- setup ----------
 export function initNewJobModal({ userId, onCreated = () => {} } = {}) {
     options = { userId, onCreated };
-    document.body.insertAdjacentHTML("beforeend", modalShell() + toastShell());
+    document.body.insertAdjacentHTML("beforeend", modalShell());
 
     const root = modal();
 

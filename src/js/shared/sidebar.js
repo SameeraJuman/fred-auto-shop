@@ -4,6 +4,8 @@
 //   renderSidebar({ active: "jobs", role: "staff", name: "Kyle Osei" });
 //   updateSidebar({ active: "jobs", role: "admin", name: "Kyle Osei" }); // after the profile changes
 
+import { fadeIn } from "./motion.js";
+
 // small inline icons (material style), so we don't need an icon font
 const ICONS = {
     logo: "M22.7 19l-9.1-9.1c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2.3-2.3c.5-.4.5-1.1.1-1.4z",
@@ -47,7 +49,7 @@ const ADMIN_STAFF_LINK = {
 };
 
 // text that fades out when the desktop sidebar is collapsed
-const FADE = "whitespace-nowrap md:opacity-0 md:group-hover/sidebar:opacity-100 md:group-focus-within/sidebar:opacity-100 transition-opacity duration-200";
+const FADE = "whitespace-nowrap md:opacity-0 md:group-hover/sidebar:opacity-100 md:group-focus-within/sidebar:opacity-100 transition-opacity duration-200 motion-reduce:transition-none";
 
 function icon(name, size = "size-[18px]") {
     return `<svg class="${size} shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
@@ -140,8 +142,13 @@ export function updateSidebar({ active, role = null, name = "" } = {}) {
     const sidebar = document.getElementById("sidebar");
     if (!sidebar) return;
 
-    sidebar.querySelector("[data-sidebar-nav]").innerHTML = navHtml(role, active);
-    sidebar.querySelector("[data-sidebar-user]").innerHTML = userHtml(role, name);
+    const nav = sidebar.querySelector("[data-sidebar-nav]");
+    const user = sidebar.querySelector("[data-sidebar-user]");
+    // placeholders being replaced by the real links fade in, like the rest of the page's data
+    const wasLoading = Boolean(nav.querySelector(".skeleton"));
+    nav.innerHTML = navHtml(role, active);
+    user.innerHTML = userHtml(role, name);
+    if (wasLoading && role) fadeIn(nav, user);
 
     // the logo goes to the role's dashboard; no link until the role is known
     const home = sidebar.querySelector("[data-sidebar-home]");
@@ -165,7 +172,7 @@ export function renderSidebar({ active, role = null, name = "", onSignOut } = {}
         <aside id="sidebar"
                class="group/sidebar fixed inset-y-0 left-0 z-50 w-60 flex flex-col overflow-hidden bg-surface border-r border-line
                       md:w-16 md:hover:w-60 md:focus-within:w-60 md:hover:shadow-2xl md:hover:shadow-black/50
-                      -translate-x-full md:translate-x-0 transition-[width,translate,box-shadow] duration-200 ease-out">
+                      -translate-x-full md:translate-x-0 transition-[width,translate,box-shadow] duration-200 ease-out motion-reduce:transition-none">
 
             <!-- logo -->
             <div class="flex items-center justify-between px-4 h-16 shrink-0">

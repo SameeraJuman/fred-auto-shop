@@ -4,7 +4,8 @@
 
 import { supabase } from "../lib/supabase.js";
 import { initPage, cachedProfile } from "../shared/page.js";
-import { skeletonBlock, skeletonCards, skeletonRows, doneLoading } from "../shared/skeleton.js";
+import { skeletonBlock, skeletonCards, skeletonRows, markLoading, doneLoading } from "../shared/skeleton.js";
+import { fadeIn, flashMatching } from "../shared/motion.js";
 import { matchesShortcut, shortcutLabel, shortcutAria } from "../shared/shortcuts.js";
 import { initNewJobModal, openNewJobModal } from "../jobs/new-job-modal.js";
 import { initJobDrawer, openJobDrawer, isJobDrawerOpen } from "../jobs/job-drawer.js";
@@ -175,8 +176,10 @@ function showLoadResult(failedCount) {
 }
 
 // reload after a new job, appointment or customer is saved
-async function refresh() {
+// highlight: a selector for what was saved, which gets a soft highlight if it's on the dashboard
+async function refresh(highlight = null) {
     showLoadResult(await loadAll());
+    flashMatching(highlight);
 }
 
 // ---------- loading placeholders ----------
@@ -191,13 +194,21 @@ function renderGreeting(fullName) {
         return;
     }
     const firstName = (fullName || "there").trim().split(/\s+/)[0];
+    const wasPlaceholder = Boolean($("greeting").querySelector(".skeleton"));
     $("greeting").textContent = `${greeting}, ${firstName}`;
+    if (wasPlaceholder) fadeIn($("greeting"));
 }
+
+// everything that starts as a skeleton and fades in when the data arrives (the recent jobs body is marked by skeletonRows)
+const loadingParts = () =>
+    ["appointments-list", "attention-list", "parts-list", "active-count", "overdue-count", "appointment-count", "parts-count",
+        "appointment-badge", "attention-badge", "parts-badge"].map((id) => $(id)).filter(Boolean);
 
 // skeletons in every list and table until the first load finishes
 // (the stat numbers and badges start as skeletons in the html)
 function showSkeletons() {
     renderFilterButtons();
+    markLoading(...loadingParts());
     $("appointments-list").innerHTML = skeletonCards(3, { tile: "w-20 h-8" });
     $("attention-list").innerHTML = skeletonCards(3);
     if (isAdminPage) $("parts-list").innerHTML = skeletonCards(3);
@@ -257,7 +268,7 @@ function renderAppointments() {
     $("appointments-list").innerHTML = list.length
         ? list.map((a) => `
             <a href="/pages/appointments.html?appointment=${a.appointment_id}"
-                class="group card p-3 flex items-center gap-3 hover:bg-raised hover:border-line-strong transition">
+                class="group card card-interactive p-3 flex items-center gap-3">
                 <span class="w-20 shrink-0 rounded-lg bg-raised py-2 text-center font-mono text-xs font-bold tabular-nums">
                     ${formatTime(a.appointment_datetime)}
                 </span>
@@ -289,7 +300,7 @@ function renderAttention() {
                 : "bg-status-ready/10 text-status-ready";
             return `
             <button type="button" data-job="${j.job_id}"
-                class="group card p-3 w-full text-left flex items-center gap-3 hover:bg-raised hover:border-line-strong transition cursor-pointer">
+                class="group card card-interactive p-3 w-full text-left flex items-center gap-3">
                 <span class="size-10 shrink-0 rounded-lg flex items-center justify-center ${tile}">
                     ${icon(overdue ? "warning" : "key")}
                 </span>
@@ -315,7 +326,7 @@ function renderParts() {
     $("parts-list").innerHTML = list.length
         ? list.map((p) => `
             <a href="/pages/admin/parts.html"
-                class="group card p-3 flex items-center gap-3 hover:bg-raised hover:border-line-strong transition">
+                class="group card card-interactive p-3 flex items-center gap-3">
                 <span class="size-10 shrink-0 rounded-lg flex items-center justify-center bg-status-awaiting-parts/10 text-status-awaiting-parts">
                     ${icon("box")}
                 </span>
@@ -337,7 +348,7 @@ function renderRecentJobs() {
 
     $("recent-jobs-body").innerHTML = list.length
         ? list.map((j) => `
-            <tr data-job="${j.job_id}" tabindex="0" class="group odd:bg-row even:bg-row-alt hover:bg-raised/60 cursor-pointer transition">
+            <tr data-job="${j.job_id}" tabindex="0" class="group odd:bg-row even:bg-row-alt row-interactive">
                 <td class="px-5 py-4">
                     <p class="text-sm leading-snug line-clamp-2">${escapeHtml(j.problem_description)}</p>
                 </td>
@@ -360,6 +371,7 @@ function render() {
     renderAttention();
     renderRecentJobs();
     if (isAdminPage) renderParts();
+    doneLoading(...loadingParts());
 }
 
 // ---------- events ----------
@@ -438,9 +450,13 @@ async function main() {
     renderGreeting(page.profile.full_name);
 
     // the same new job modal and job drawer as the jobs page; reload the dashboard after changes
-    initNewJobModal({ userId: page.user.id, onCreated: refresh });
-    initJobDrawer({ userId: page.user.id, isAdmin: page.profile.role === "admin", onSaved: refresh });
-    initQuickAddModal({ userId: page.user.id, onCreated: refresh });
+    // a saved job or appointment gets a soft highlight wherever it shows on the dashboard
+    initNewJobModal({ userId: page.user.id, onCreated: (jobId) => refresh(`[data-job="${jobId}"]`) });
+    initJobDrawer({ userId: page.user.id, isAdmin: page.profile.role === "admin", onSaved: (jobId) => refresh(`[data-job="${jobId}"]`) });
+    initQuickAddModal({
+        userId: page.user.id,
+        onCreated: (type, appointmentId) => refresh(appointmentId ? `#appointments-list a[href$="appointment=${appointmentId}"]` : null),
+    });
 
     setupEvents();
     showLoadResult(await loading);

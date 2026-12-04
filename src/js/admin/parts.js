@@ -5,7 +5,8 @@
 
 import { supabase } from "../lib/supabase.js";
 import { initPage } from "../shared/page.js";
-import { skeletonBlock, skeletonRows, doneLoading } from "../shared/skeleton.js";
+import { skeletonBlock, skeletonRows, markLoading, doneLoading } from "../shared/skeleton.js";
+import { setButtonBusy, flashMatching } from "../shared/motion.js";
 import { showToast } from "../shared/toast.js";
 import { confirmDialog, isConfirmOpen } from "../shared/confirm-dialog.js";
 
@@ -41,6 +42,7 @@ function showSkeletons() {
     const badge = $("restock-badge");
     badge.className = "inline-block";
     badge.innerHTML = skeletonBlock("h-6 w-32 rounded-full");
+    markLoading(badge);
 
     $("restock-list").setAttribute("aria-busy", "true");
     $("restock-list").innerHTML = Array.from({ length: 2 }, (_, i) => `
@@ -140,6 +142,7 @@ function renderRestock() {
     badge.className = over.length
         ? "rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide bg-status-overdue/15 text-status-overdue border border-status-overdue/30"
         : "rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide bg-accent/15 text-accent border border-accent/30";
+    doneLoading(badge);
 
     $("restock-card").classList.toggle("border-status-overdue/40", over.length > 0);
 
@@ -179,7 +182,7 @@ function renderRestock() {
 
 // pill for each status; class names are written out in full so tailwind can find them
 const statusPill = {
-    alert: `<span class="pill status-overdue"><span class="size-1.5 rounded-full bg-current animate-pulse"></span>Alert</span>`,
+    alert: `<span class="pill status-overdue"><span class="size-1.5 rounded-full bg-current motion-safe:animate-pulse"></span>Alert</span>`,
     ok: `<span class="pill status-delivered"><span class="size-1.5 rounded-full bg-current"></span>OK</span>`,
     none: `<span class="pill bg-raised text-muted">No alert set</span>`,
     inactive: `<span class="pill bg-raised text-muted">Inactive</span>`,
@@ -225,7 +228,7 @@ function renderTable() {
                 ? `<button type="button" data-action="reactivate" data-id="${p.part_id}" class="${actionButton}">Reactivate</button>`
                 : `<button type="button" data-action="deactivate" data-id="${p.part_id}" class="${actionButton}">Deactivate</button>`;
             return `
-            <tr class="odd:bg-row even:bg-row-alt ${inactive ? "opacity-60" : ""}">
+            <tr data-id="${p.part_id}" class="odd:bg-row even:bg-row-alt ${inactive ? "opacity-60" : ""}">
                 <td class="px-5 py-4 text-sm font-semibold ${inactive ? "line-through text-muted" : ""}">${escapeHtml(p.part_name)}</td>
                 <td class="px-5 py-4 text-sm ${status === "alert" ? "font-semibold text-status-overdue" : ""}">${p.used} in last ${p.alert_period_days} days</td>
                 <td class="px-5 py-4 text-sm ${p.alert_threshold === null ? "text-muted" : ""}">${p.alert_threshold ?? "—"}</td>
@@ -249,7 +252,8 @@ function renderAll() {
 
 // ---------- deactivate / reactivate ----------
 
-async function setActive(part, active) {
+// button: the deactivate / reactivate button that was clicked, which spins while it saves
+async function setActive(part, active, button = null) {
     if (!active) {
         const sure = await confirmDialog({
             title: "Deactivate this part?",
@@ -259,7 +263,9 @@ async function setActive(part, active) {
         if (!sure) return;
     }
 
+    setButtonBusy(button, true, { label: active ? "Reactivating..." : "Deactivating..." });
     const { error } = await supabase.from("parts").update({ is_active: active }).eq("part_id", part.part_id);
+    setButtonBusy(button, false);
     if (error) {
         console.error("Could not change the part:", error);
         showToast("Couldn't update the part", "Please try again.", "error");
@@ -269,7 +275,11 @@ async function setActive(part, active) {
     part.is_active = active;
     showToast(active ? "Part reactivated" : "Part deactivated", part.part_name);
     renderAll();
+    flashPart(part.part_id);
 }
+
+// soft highlight on a part's row after it changes
+const flashPart = (id) => id && flashMatching(`#parts-body tr[data-id="${id}"]`);
 
 // ---------- add / edit modal ----------
 
@@ -393,17 +403,16 @@ async function savePart(event) {
     const row = { part_name: name, alert_threshold: limit, alert_period_days: period, is_active: active };
 
     isSaving = true;
-    $("save-part-btn").disabled = true;
-    $("save-part-btn").textContent = "Saving...";
+    setButtonBusy($("save-part-btn"), true);
     $("form-error").classList.add("hidden");
 
-    const { error } = editing
-        ? await supabase.from("parts").update(row).eq("part_id", editing.part_id)
-        : await supabase.from("parts").insert(row);
+    // a new part comes back with its id so its row can be highlighted
+    const { data, error } = editing
+        ? await supabase.from("parts").update(row).eq("part_id", editing.part_id).select("part_id").maybeSingle()
+        : await supabase.from("parts").insert(row).select("part_id").single();
 
     isSaving = false;
-    $("save-part-btn").disabled = false;
-    $("save-part-btn").textContent = editing ? "Save changes" : "Save part";
+    setButtonBusy($("save-part-btn"), false);
 
     if (error) {
         console.error("Could not save the part:", error);
@@ -416,7 +425,10 @@ async function savePart(event) {
     const wasEditing = Boolean(editing);
     closeModal();
     showToast(wasEditing ? "Part updated" : "Part added", name);
-    if (await loadParts()) renderAll();
+    if (await loadParts()) {
+        renderAll();
+        flashPart(data?.part_id);
+    }
 }
 
 // ---------- events ----------
@@ -439,7 +451,7 @@ function setupEvents() {
         const part = parts.find((p) => p.part_id === btn.dataset.id);
         if (!part) return;
         if (btn.dataset.action === "edit") openModal(part);
-        else setActive(part, btn.dataset.action === "reactivate");
+        else if (!btn.disabled) setActive(part, btn.dataset.action === "reactivate", btn);
     });
 
     $("parts-search").addEventListener("input", renderTable);

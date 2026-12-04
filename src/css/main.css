@@ -64,6 +64,34 @@
     --font-display: "Space Grotesk", sans-serif; /* headlines */
     --font-sans: "Inter", sans-serif; /* body and labels */
     --font-mono: "JetBrains Mono", monospace; /* plate numbers */
+
+    /* motion: short and ease-out so nothing slows anyone down.
+       always used with motion-safe: (see shared/motion.js), so they're off with prefers-reduced-motion */
+    --animate-fade-in: fade-in 150ms ease-out; /* real data replacing skeletons */
+    --animate-fade-out: fade-out 150ms ease-out forwards; /* toasts and overlays leaving */
+    --animate-pop-in: pop-in 150ms ease-out; /* menus, dropdowns and small dialogs opening */
+    --animate-pop-out: pop-out 120ms ease-out forwards; /* and closing */
+    --animate-toast-in: toast-in 200ms ease-out; /* toasts slide up into place */
+    --animate-flash: flash 1s ease-out; /* a row or card that was just saved */
+
+    @keyframes fade-in {
+        from { opacity: 0; }
+    }
+    @keyframes fade-out {
+        to { opacity: 0; }
+    }
+    @keyframes pop-in {
+        from { opacity: 0; transform: scale(0.96); }
+    }
+    @keyframes pop-out {
+        to { opacity: 0; transform: scale(0.96); }
+    }
+    @keyframes toast-in {
+        from { opacity: 0; transform: translateY(0.75rem); }
+    }
+    @keyframes flash {
+        from { background-color: color-mix(in oklab, var(--color-accent) 20%, transparent); }
+    }
 }
 
 /* =========================================================
@@ -172,9 +200,54 @@ body {
     @apply bg-surface border border-line rounded-[10px];
 }
 
-/* buttons: use as class="btn btn-primary" */
+/* buttons: use as class="btn btn-primary"
+   colours change on hover and the button presses in slightly when clicked (not while disabled) */
 @utility btn {
-    @apply inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed;
+    @apply inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed;
+    @apply transition duration-150 ease-out enabled:active:scale-[0.98] motion-reduce:transition-none motion-reduce:enabled:active:scale-100;
+}
+
+/* =========================================================
+    motion: shared hover states and modal / drawer transitions
+    the javascript side (fade-ins, menus, toasts, spinners, flashes) is in src/js/shared/motion.js
+   ========================================================= */
+
+/* safety net for prefers-reduced-motion: anything not already marked motion-safe / motion-reduce
+   (switch knobs, arrows, small hover effects) changes instantly instead of sliding */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+        transition-duration: 0s !important;
+        animation-duration: 0s !important;
+        animation-iteration-count: 1 !important;
+    }
+}
+
+/* a table row you can click: odd/even colours stay, hover and press darken it
+   (important, because the row's own odd: / even: background classes would otherwise win) */
+@utility row-interactive {
+    @apply cursor-pointer transition-colors duration-150 ease-out hover:bg-raised/60! active:bg-raised! motion-reduce:transition-none;
+}
+
+/* a card you can click (only the background changes, so coloured borders stay) */
+@utility card-interactive {
+    @apply cursor-pointer transition-colors duration-150 ease-out hover:bg-raised active:bg-line/60 motion-reduce:transition-none;
+}
+
+/* dark layer behind a modal or drawer; toggled between opacity-0 and opacity-100 */
+@utility overlay-backdrop {
+    @apply transition-opacity duration-200 ease-out motion-reduce:transition-none;
+}
+
+/* a modal box; starts with opacity-0 scale-95, which are removed to open it */
+@utility modal-panel {
+    @apply transition duration-200 ease-out motion-reduce:transition-none;
+}
+
+/* a drawer from the right; starts with translate-x-full, which is removed to open it */
+@utility drawer-panel {
+    @apply transition-transform duration-200 ease-out motion-reduce:transition-none;
 }
 @utility btn-primary {
     @apply bg-accent text-neutral-950 hover:bg-accent-hover shadow-[0_4px_12px_rgba(20,184,166,0.2)];
@@ -224,7 +297,7 @@ body {
    uses the theme's line colour (not a fixed grey) so it shows up in dark and light mode
    skeleton.js builds the common shapes (table rows, cards, text lines) from this */
 @utility skeleton {
-    @apply block rounded-md bg-line animate-pulse;
+    @apply block rounded-md bg-line motion-safe:animate-pulse;
 }
 
 /* page content stays hidden (but keeps its space) until the page script has drawn its skeletons,

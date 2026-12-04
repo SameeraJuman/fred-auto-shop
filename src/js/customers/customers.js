@@ -1,6 +1,7 @@
 import { supabase } from "../lib/supabase.js";
 import { initPage, cachedProfile } from "../shared/page.js";
-import { skeletonBlock, skeletonRows, doneLoading } from "../shared/skeleton.js";
+import { skeletonBlock, skeletonRows, markLoading, doneLoading } from "../shared/skeleton.js";
+import { openPopover, closePopover, togglePopover, isPopoverHidden, flashMatching } from "../shared/motion.js";
 import { openCustomerModal, deleteCustomer } from "./modals.js";
 import { printCustomerList } from "./print-history.js";
 import { escapeHtml, initials, avatarClass, formatDate, vehicleName, roleLabel } from "./utils.js";
@@ -91,10 +92,13 @@ function showSkeletons() {
     showTableSkeleton();
     $("showing-text").innerHTML = skeletonBlock("h-4 w-32");
     $("pagination").innerHTML = skeletonBlock("h-10 w-40 rounded-none");
+    // so these fade in when the customers arrive (the table body is marked by skeletonRows)
+    markLoading($("total-count"), $("showing-text"), $("pagination"), ...document.querySelectorAll(".view-btn"));
 }
 
+// the first load shows skeleton rows; reloads after a save keep the current rows until the new ones arrive
 async function loadCustomers() {
-    showTableSkeleton();
+    if (!isLoaded) showTableSkeleton();
 
     // vehicles, jobs and the creator's profile are joined through their foreign keys
     const { data, error } = await supabase
@@ -116,7 +120,7 @@ async function loadCustomers() {
     if (error) {
         console.error("Could not load customers:", error);
         showMessageRow(`Couldn't load customers. <button id="retry-btn" class="text-accent font-semibold hover:underline cursor-pointer">Try again</button>`);
-        $("retry-btn").addEventListener("click", reload);
+        $("retry-btn").addEventListener("click", () => reload());
         return false;
     }
 
@@ -139,8 +143,11 @@ async function loadCustomers() {
     return true;
 }
 
-async function reload() {
-    if (await loadCustomers()) renderAll();
+// highlightId: a customer that was just saved, whose row gets a soft highlight
+async function reload(highlightId = null) {
+    if (!(await loadCustomers())) return;
+    renderAll();
+    if (highlightId) flashMatching(`#customers-body tr[data-id="${highlightId}"]`);
 }
 
 // ---------- filter, sort ----------
@@ -172,7 +179,7 @@ function getFiltered() {
 
 function closeMenus() {
     for (const id of ["sort", "creator", "export"]) {
-        $(`${id}-menu`).classList.add("hidden");
+        closePopover($(`${id}-menu`));
         $(`${id}-btn`).setAttribute("aria-expanded", "false");
     }
     hideRowMenu();
@@ -180,9 +187,9 @@ function closeMenus() {
 
 function toggleMenu(id) {
     const menu = $(`${id}-menu`);
-    const opening = menu.classList.contains("hidden");
+    const opening = isPopoverHidden(menu);
     closeMenus();
-    menu.classList.toggle("hidden", !opening);
+    togglePopover(menu, opening);
     $(`${id}-btn`).setAttribute("aria-expanded", String(opening));
 }
 
@@ -293,7 +300,7 @@ function renderTable() {
     body.innerHTML = pageRows
         .map(
             (c) => `
-      <tr data-id="${c.id}" class="group odd:bg-row even:bg-row-alt hover:bg-raised/60 cursor-pointer transition">
+      <tr data-id="${c.id}" class="group odd:bg-row even:bg-row-alt row-interactive">
         <td class="px-6 py-4">
           <div class="flex items-center gap-3">
             <span class="size-9 shrink-0 rounded-full border flex items-center justify-center font-display font-semibold text-xs ${avatarClass(c.id)}">${escapeHtml(initials(c.name))}</span>
@@ -378,7 +385,7 @@ function renderFooter(total, start, shown, totalPages) {
 function showRowMenu(button, customer) {
     menuCustomer = customer;
     const rect = button.getBoundingClientRect();
-    rowMenu.classList.remove("hidden");
+    openPopover(rowMenu);
     // open below the button, or above it when there's no room at the bottom of the screen
     const below = rect.bottom + 4 + rowMenu.offsetHeight < window.innerHeight;
     rowMenu.style.top = `${below ? rect.bottom + 4 : rect.top - rowMenu.offsetHeight - 4}px`;
@@ -386,7 +393,7 @@ function showRowMenu(button, customer) {
 }
 
 function hideRowMenu() {
-    rowMenu.classList.add("hidden");
+    closePopover(rowMenu);
     menuCustomer = null;
 }
 
@@ -445,6 +452,7 @@ function renderAll() {
     renderSortMenu();
     renderCreatorMenu();
     renderTable();
+    doneLoading($("total-count"), $("showing-text"), $("pagination"), ...document.querySelectorAll(".view-btn"));
 }
 
 // ---------- events ----------
@@ -517,7 +525,7 @@ function setupEvents() {
         if (menuBtn) {
             e.stopPropagation();
             const customer = customers.find((c) => c.id === menuBtn.dataset.menu);
-            const alreadyOpen = !rowMenu.classList.contains("hidden") && menuCustomer?.id === customer?.id;
+            const alreadyOpen = !isPopoverHidden(rowMenu) && menuCustomer?.id === customer?.id;
             closeMenus();
             if (customer && !alreadyOpen) showRowMenu(menuBtn, customer);
             return;
@@ -556,7 +564,7 @@ function setupEvents() {
                     setTimeout(() => (window.location.href = `/pages/customer-details.html?id=${customerId}`), 1500);
                     return;
                 }
-                await reload();
+                await reload(customerId);
             },
         });
     });

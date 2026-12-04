@@ -9,6 +9,7 @@
 // the dashboard buttons should open those instead (like new job does) and this file can go
 
 import { supabase } from "../lib/supabase.js";
+import { setButtonBusy } from "../shared/motion.js";
 import { confirmDialog } from "../shared/confirm-dialog.js";
 import { showToast } from "../shared/toast.js";
 import { syncAppointment } from "../appointments/calendar-sync.js";
@@ -67,12 +68,12 @@ const fieldLabel = (forId, text, required = false) => `
 
 const shell = () => `
     <div id="quick-add-modal" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-labelledby="quick-add-title">
-        <div data-modal-backdrop class="absolute inset-0 bg-black/60 backdrop-blur-[2px] opacity-0 transition-opacity duration-200"></div>
+        <div data-modal-backdrop class="absolute inset-0 bg-black/60 backdrop-blur-[2px] opacity-0 overlay-backdrop"></div>
 
         <div class="absolute inset-0 overflow-y-auto p-4 flex pointer-events-none">
             <form id="quick-add-form" novalidate
                 class="pointer-events-auto relative m-auto w-full max-w-lg bg-app border border-line rounded-2xl shadow-2xl overflow-hidden
-                       flex flex-col max-h-[92vh] opacity-0 scale-95 transition duration-200">
+                       flex flex-col max-h-[92vh] opacity-0 scale-95 modal-panel">
 
                 <header class="px-6 py-4 border-b border-line bg-surface flex items-center justify-between gap-3 shrink-0">
                     <div class="flex items-center gap-3">
@@ -355,8 +356,7 @@ async function save(e) {
 
     isSaving = true;
     const button = $("quick-add-save");
-    button.disabled = true;
-    button.textContent = "Saving...";
+    setButtonBusy(button, true);
 
     // appointments come back with their id so the google calendar event can be created
     const { data, error } = type === "customer"
@@ -364,8 +364,7 @@ async function save(e) {
         : await supabase.from("appointments").insert(record).select("appointment_id").single();
 
     isSaving = false;
-    button.disabled = false;
-    button.textContent = TYPES[type].save;
+    setButtonBusy(button, false);
 
     if (error) {
         console.error(`Could not save ${type}:`, error);
@@ -378,7 +377,8 @@ async function save(e) {
     showToast(TYPES[savedType].done, savedType === "customer" ? record.full_name : record.service_requested);
     // a failed sync keeps the appointment and shows a warning; the appointments page offers a retry
     if (savedType === "appointment") await syncAppointment(data.appointment_id, "create");
-    options.onCreated(savedType);
+    // the appointment's id lets the dashboard highlight it if it's in today's list
+    options.onCreated(savedType, data?.appointment_id ?? null);
 }
 
 // ---------- setup ----------

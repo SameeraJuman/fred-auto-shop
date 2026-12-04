@@ -1,6 +1,7 @@
 import { supabase } from "../lib/supabase.js";
 import { initPage } from "../shared/page.js";
-import { skeletonBlock, skeletonChips, skeletonRows, doneLoading } from "../shared/skeleton.js";
+import { skeletonBlock, skeletonChips, skeletonRows, markLoading, doneLoading } from "../shared/skeleton.js";
+import { flashMatching } from "../shared/motion.js";
 import { initNewJobModal, openNewJobModal } from "./new-job-modal.js";
 import { initJobDrawer, openJobDrawer, isJobDrawerOpen } from "./job-drawer.js";
 
@@ -72,6 +73,8 @@ function showSkeletons() {
     showTableSkeleton();
     showingText.innerHTML = skeletonBlock("h-4 w-32");
     pagination.innerHTML = skeletonBlock("h-10 w-40 rounded-none");
+    // so these fade in when the jobs arrive (the table body is marked by skeletonRows)
+    markLoading(totalCount, chipsBox, showingText, pagination, ...document.querySelectorAll(".view-btn"));
 }
 
 function showTableSkeleton() {
@@ -83,8 +86,9 @@ function showTableSkeleton() {
     });
 }
 
+// the first load shows skeleton rows; reloads after a save keep the current rows until the new ones arrive
 async function loadJobs() {
-    showTableSkeleton();
+    if (!isLoaded) showTableSkeleton();
 
     // customers and vehicles are joined through the foreign keys on jobs
     const { data, error } = await supabase
@@ -184,7 +188,7 @@ function renderTable() {
         .map((j) => {
             const status = statuses[j.status] ?? statuses.not_started;
             return `
-      <tr data-id="${j.id}" class="group odd:bg-row even:bg-row-alt hover:bg-raised/60 cursor-pointer transition">
+      <tr data-id="${j.id}" class="group odd:bg-row even:bg-row-alt row-interactive">
         <td class="px-5 py-4">
           <p class="text-ink text-sm leading-snug line-clamp-2">${escapeHtml(j.problem)}</p>
         </td>
@@ -262,7 +266,11 @@ function renderAll() {
     renderToggle();
     renderChips();
     renderTable();
+    doneLoading(totalCount, chipsBox, showingText, pagination, ...document.querySelectorAll(".view-btn"));
 }
+
+// soft highlight on a job's row after it's created or saved (if it's on this page of the table)
+const flashJob = (id) => id && flashMatching(`#jobs-body tr[data-id="${id}"]`);
 
 // ---------- events ----------
 function setupEvents() {
@@ -346,12 +354,15 @@ async function main() {
     // after a new job is saved, clear the filters so it shows at the top of the active list
     initNewJobModal({
         userId: page.user.id,
-        onCreated: async () => {
+        onCreated: async (jobId) => {
             view = "active";
             statusFilter = "all";
             currentPage = 1;
             search.value = "";
-            if (await loadJobs()) renderAll();
+            if (await loadJobs()) {
+                renderAll();
+                flashJob(jobId);
+            }
         },
     });
     document.getElementById("new-job-btn").addEventListener("click", openNewJobModal);
@@ -361,8 +372,11 @@ async function main() {
     initJobDrawer({
         userId: page.user.id,
         isAdmin: page.profile.role === "admin",
-        onSaved: async () => {
-            if (await loadJobs()) renderAll();
+        onSaved: async (jobId) => {
+            if (await loadJobs()) {
+                renderAll();
+                flashJob(jobId);
+            }
         },
     });
 
