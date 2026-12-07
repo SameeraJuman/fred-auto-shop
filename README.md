@@ -62,6 +62,30 @@ Hiding pages is only for convenience. The real checks are Supabase row level sec
 - **Hosting:** Netlify
 - **Design:** designed in Figma
 
+## Design
+
+The screens were designed in Figma before they were built: [Figma prototype](https://www.figma.com/design/B7bFMEtC1lRwN2Znk7Uj1O/fred-management-system?node-id=0-1&t=T92Gl89GbZ7gOUc1-1).
+
+## Screenshots
+
+Screenshots of the live site with demo data. The rest (sign in, set password, admin dashboard, customers, parts alerts, reports, staff) are in [`design/screenshots/`](design/screenshots/).
+
+**Dashboard**
+
+![Staff dashboard](design/screenshots/staff-dashboard.png)
+
+**Jobs**
+
+![Jobs page](design/screenshots/jobs-pg.png)
+
+**Appointments**
+
+![Appointments page](design/screenshots/appointments-pg.png)
+
+**Customer details**
+
+![Customer details page](design/screenshots/customers-details.png)
+
 ## Getting started
 
 **Prerequisites**
@@ -186,7 +210,7 @@ Single-letter keys don't fire while you're typing, and staff never get admin-onl
 │   ├── config.toml       supabase cli and edge function settings
 │   └── functions/        edge functions, plus _shared/google.ts for the calendar ones
 ├── database/             schema, change scripts and test data
-├── design/               screenshots/ for page screenshots (empty for now)
+├── design/screenshots/   screenshots of the live site (not part of the build)
 ├── vite.config.js        lists every page as a build input
 └── netlify.toml          netlify build settings (npm run build, publish dist/)
 ```
