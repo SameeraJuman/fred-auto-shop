@@ -96,7 +96,7 @@ function showMessageRow(text) {
 async function loadStaff() {
     const { data, error } = await supabase
         .from("profiles")
-        .select("profile_id, full_name, email, role, is_active, must_set_password, created_at")
+        .select("profile_id, full_name, email, role, is_active, must_set_password, created_at, deactivated_at")
         .order("created_at", { ascending: false });
 
     if (error) {
@@ -165,23 +165,33 @@ function renderTable() {
 
     doneLoading($("staff-body"));
     $("staff-body").innerHTML = list
-        .map((p) => `
+        .map((p) => {
+            // deactivated: name, email, role and added date fade back and the avatar goes grey;
+            // the "deactivated on" date (missing for accounts deactivated before it was recorded),
+            // the status pill and the reactivate button stay at full strength
+            const off = !p.is_active;
+            const dim = off ? "opacity-50" : "";
+            return `
       <tr data-id="${p.profile_id}" class="odd:bg-row even:bg-row-alt">
         <td class="px-5 py-4">
           <div class="flex items-center gap-3">
-            <span class="size-9 shrink-0 rounded-full bg-accent/15 text-accent text-xs font-bold flex items-center justify-center">
+            <span class="size-9 shrink-0 rounded-full bg-accent/15 text-accent text-xs font-bold flex items-center justify-center ${off ? "grayscale opacity-50" : ""}">
               ${escapeHtml(initials(nameOf(p)))}
             </span>
-            <span class="text-sm font-semibold">${escapeHtml(nameOf(p))}</span>
+            <span class="min-w-0">
+              <span class="block text-sm font-semibold ${dim}">${escapeHtml(nameOf(p))}</span>
+              ${off && p.deactivated_at ? `<span class="block text-xs text-muted">Deactivated on ${formatDate(p.deactivated_at)}</span>` : ""}
+            </span>
             ${isMe(p) ? `<span class="rounded bg-accent px-1.5 py-0.5 text-[10px] font-bold text-neutral-950">YOU</span>` : ""}
           </div>
         </td>
-        <td class="px-5 py-4 text-sm text-muted">${escapeHtml(p.email)}</td>
-        <td class="px-5 py-4">${pill(roles[p.role] ?? roles.staff)}</td>
+        <td class="px-5 py-4 text-sm text-muted"><span class="${dim}">${escapeHtml(p.email)}</span></td>
+        <td class="px-5 py-4"><span class="inline-flex ${dim}">${pill(roles[p.role] ?? roles.staff)}</span></td>
         <td class="px-5 py-4">${pill(statuses[statusOf(p)])}</td>
-        <td class="px-5 py-4 text-sm text-muted whitespace-nowrap">${formatDate(p.created_at)}</td>
+        <td class="px-5 py-4 text-sm text-muted whitespace-nowrap"><span class="${dim}">${formatDate(p.created_at)}</span></td>
         <td class="px-5 py-4 text-right">${actionButtons(p)}</td>
-      </tr>`)
+      </tr>`;
+        })
         .join("");
 }
 

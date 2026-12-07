@@ -100,8 +100,9 @@ Run these in the Supabase SQL editor, in this order:
 | 3 | `database/add_google_calendar_sync.sql` | `google_event_id` and `sync_status` columns on appointments |
 | 4 | `database/allow_reminder_at_start.sql` | allows a reminder lead time of 0 (at start) |
 | 5 | `database/grant_service_role_privileges.sql` | **required on every project.** Without it, the edge functions fail with `42501 permission denied` |
+| 6 | `database/add_deactivated_at.sql` | **required on every project.** Adds `deactivated_at` to profiles, which the staff page and `manage-staff` use |
 
-On a new project, the full schema already includes steps 2 to 4. They are safe to run more than once, so running them anyway does no harm. On an older project, run whichever ones it's missing.
+On a new project, the full schema already includes steps 2 to 4. They are safe to run more than once, so running them anyway does no harm. On an older project, run whichever ones it's missing. Steps 5 and 6 are needed on every project, and both are also safe to run more than once.
 
 The mark-overdue job can be scheduled nightly with pg_cron. The command is in a comment in section 7 of the full schema.
 
@@ -185,7 +186,7 @@ Single-letter keys don't fire while you're typing, and staff never get admin-onl
 │   ├── config.toml       supabase cli and edge function settings
 │   └── functions/        edge functions, plus _shared/google.ts for the calendar ones
 ├── database/             schema, change scripts and test data
-├── design/               prototypes and screenshots
+├── design/               screenshots/ for page screenshots (empty for now)
 ├── vite.config.js        lists every page as a build input
 └── netlify.toml          netlify build settings (npm run build, publish dist/)
 ```

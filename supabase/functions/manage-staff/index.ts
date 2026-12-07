@@ -106,9 +106,14 @@ Deno.serve(async (req) => {
       return respond({ error: "This account is already active" }, 409);
     }
 
+    // record when the account was deactivated; reactivating clears it
+    const reactivating = action === "reactivate";
     const { error: updateError } = await admin
       .from("profiles")
-      .update({ is_active: action === "reactivate" })
+      .update({
+        is_active: reactivating,
+        deactivated_at: reactivating ? null : new Date().toISOString()
+      })
       .eq("profile_id", profileId);
 
     if (updateError) {
