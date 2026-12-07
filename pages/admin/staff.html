@@ -1,0 +1,180 @@
+<!-- STAFF MANAGEMENT -->
+
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Staff - Fred's Auto Electrical</title>
+    <link rel="stylesheet" href="/src/css/main.css" />
+</head>
+<body class="md:pl-16">
+    <!-- the sidebar and top bar are added by src/js/shared/page.js -->
+    <!-- holds the top bar's space (and md:pl-16 on body the sidebar's) so the page doesn't jump when they arrive -->
+    <header id="topbar" class="sticky top-0 z-30 h-16 bg-surface/90 border-b border-line"></header>
+
+    <div class="flex flex-col">
+
+    <!-- data-page-loading: hidden until the page script has drawn its skeletons (see page.js) -->
+
+    <main data-page-loading class="flex-1 p-6 space-y-5">
+
+        <!-- page heading -->
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+                <h1 class="font-display text-3xl font-bold tracking-wider">STAFF</h1>
+                <p class="text-sm text-muted mt-1">Manage who can sign in to the system</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <!-- shares the shop google calendar with every active account and removes deactivated ones -->
+                <button id="sync-calendar-btn" type="button" class="btn btn-secondary"
+                        title="Share the shop Google Calendar with active staff and remove deactivated staff">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                         stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="3" y="4" width="18" height="18" rx="2"/>
+                        <path d="M16 2v4M8 2v4M3 10h18"/>
+                    </svg>
+                    <span id="sync-calendar-text">Sync calendar access</span>
+                </button>
+                <button id="add-staff-btn" type="button" class="btn btn-primary">
+                    <span class="text-xl leading-none">+</span> Add staff
+                </button>
+            </div>
+        </div>
+
+        <!-- shown when the roster fails to load -->
+        <p id="staff-error" role="alert" class="hidden card border-status-overdue/40 bg-status-overdue/10 p-4 text-sm text-status-overdue"></p>
+
+        <!-- counts, filled by the script -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+            <div class="card p-5 flex flex-col gap-3">
+                <p class="text-[11px] font-bold uppercase tracking-wider text-muted">Active team</p>
+                <p class="flex items-baseline gap-2">
+                    <strong id="count-active" class="font-display text-3xl font-bold tabular-nums"><span class="skeleton inline-block align-middle h-8 w-10"></span></strong>
+                    <span class="text-xs text-muted">Active</span>
+                </p>
+                <p class="mt-auto pt-3 border-t border-line text-[11px] text-muted">Accounts that can sign in</p>
+            </div>
+            <div class="card p-5 flex flex-col gap-3">
+                <p class="text-[11px] font-bold uppercase tracking-wider text-secondary-400">Pending setup</p>
+                <p class="flex items-baseline gap-2">
+                    <strong id="count-invited" class="font-display text-3xl font-bold tabular-nums"><span class="skeleton inline-block align-middle h-8 w-10"></span></strong>
+                    <span class="text-xs text-muted">Invited</span>
+                </p>
+                <p class="mt-auto pt-3 border-t border-line text-[11px] text-muted">Haven't set their password yet</p>
+            </div>
+            <div class="card p-5 flex flex-col gap-3">
+                <p class="text-[11px] font-bold uppercase tracking-wider text-status-awaiting-parts">Restricted</p>
+                <p class="flex items-baseline gap-2">
+                    <strong id="count-deactivated" class="font-display text-3xl font-bold tabular-nums"><span class="skeleton inline-block align-middle h-8 w-10"></span></strong>
+                    <span class="text-xs text-muted">Deactivated</span>
+                </p>
+                <p class="mt-auto pt-3 border-t border-line text-[11px] text-muted">Can be reactivated by an admin</p>
+            </div>
+            <div class="card p-5 flex flex-col gap-3">
+                <p class="text-[11px] font-bold uppercase tracking-wider text-tertiary-400">Roster total</p>
+                <p class="flex items-baseline gap-2">
+                    <strong id="count-all" class="font-display text-3xl font-bold tabular-nums"><span class="skeleton inline-block align-middle h-8 w-10"></span></strong>
+                    <span class="text-xs text-muted">Registered</span>
+                </p>
+                <p class="mt-auto pt-3 border-t border-line text-[11px] text-muted">Every account, any status</p>
+            </div>
+        </div>
+
+        <!-- filter chips are built by the script so the counts stay correct -->
+        <section class="card p-4">
+            <div id="status-chips" class="flex flex-wrap gap-2" aria-label="Filter staff"></div>
+        </section>
+
+        <!-- staff table -->
+        <section class="card overflow-x-auto">
+            <table class="w-full min-w-[720px] text-left">
+                <thead class="bg-table-head text-[11px] font-bold tracking-wider uppercase border-b border-line">
+                    <tr>
+                        <th class="px-5 py-4">Name</th>
+                        <th class="px-5 py-4">Email</th>
+                        <th class="px-5 py-4">Role</th>
+                        <th class="px-5 py-4">Status</th>
+                        <th class="px-5 py-4">Added</th>
+                        <th class="px-5 py-4 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <!-- skeleton rows from staff.js until the roster loads -->
+                <tbody id="staff-body" class="divide-y divide-line"></tbody>
+            </table>
+        </section>
+    </main>
+    </div>
+
+    <!-- invite employee modal -->
+    <div id="invite-modal" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-labelledby="invite-title">
+        <!-- dark backdrop, clicking it closes the modal -->
+        <div data-modal-backdrop class="absolute inset-0 bg-black/60 backdrop-blur-[2px] opacity-0 overlay-backdrop"></div>
+
+        <div class="absolute inset-0 overflow-y-auto p-4 flex pointer-events-none">
+            <section id="invite-box" class="card pointer-events-auto relative m-auto w-full max-w-sm overflow-hidden p-7 shadow-2xl opacity-0 scale-95 modal-panel">
+                <!-- gradient strip along the top -->
+                <div class="absolute inset-x-0 top-0 h-0.5 bg-linear-to-r from-accent to-secondary-500"></div>
+
+                <button type="button" data-modal-close aria-label="Close"
+                    class="absolute right-4 top-4 size-8 rounded-lg bg-raised hover:bg-line-strong text-muted hover:text-ink flex items-center justify-center transition cursor-pointer">
+                    <svg class="size-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+                </button>
+
+                <h2 id="invite-title" class="mb-1 font-display text-xl font-bold text-ink">Invite employee</h2>
+                <p class="mb-7 text-xs leading-relaxed text-muted">Send an invitation to activate an employee account.</p>
+
+                <form id="inviteForm" class="space-y-5">
+                    <div>
+                        <div class="mb-2 flex items-center justify-between">
+                            <label for="inviteFullName" class="text-xs font-semibold text-ink">Full name</label>
+                            <span class="text-[10px] font-semibold tracking-wide text-muted">REQUIRED</span>
+                        </div>
+                        <input id="inviteFullName" type="text" required maxlength="100" autocomplete="name"
+                            class="field" placeholder="Employee's full name">
+                    </div>
+
+                    <div>
+                        <div class="mb-2 flex items-center justify-between">
+                            <label for="inviteEmail" class="text-xs font-semibold text-ink">Email address</label>
+                            <span class="text-[10px] font-semibold tracking-wide text-muted">REQUIRED</span>
+                        </div>
+                        <input id="inviteEmail" type="email" required maxlength="150" autocomplete="email"
+                            class="field" placeholder="employee@example.com">
+                        <p class="mt-2 text-xs leading-relaxed text-muted">An activation link will be sent to this email.</p>
+                    </div>
+
+                    <div>
+                        <div class="mb-2 flex items-center justify-between">
+                            <label for="inviteRole" class="text-xs font-semibold text-ink">Employee role</label>
+                            <span class="text-[10px] font-semibold tracking-wide text-muted">SELECT ROLE</span>
+                        </div>
+                        <select id="inviteRole" class="field" required>
+                            <option value="staff">Staff</option>
+                            <option value="admin">Admin</option>
+                        </select>
+                        <!-- shown when admin is picked -->
+                        <p id="inviteAdminWarning" class="hidden mt-2 rounded-lg border border-status-awaiting-parts/40 bg-status-awaiting-parts/10 p-3 text-xs leading-relaxed text-status-awaiting-parts">
+                            <strong>Elevated permissions:</strong> admins can see reports, revenue and staff management.
+                        </p>
+                    </div>
+
+                    <div class="pt-3">
+                        <button id="inviteButton" type="submit" class="btn btn-primary w-full">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none"
+                                stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>
+                            </svg>
+                            <span id="inviteButtonText">Send invitation</span>
+                        </button>
+                    </div>
+                </form>
+
+                <p id="inviteMessage" role="status" aria-live="polite" class="mt-4 text-xs leading-relaxed"></p>
+            </section>
+        </div>
+    </div>
+
+    <script type="module" src="/src/js/admin/staff.js"></script>
+</body>
+</html>

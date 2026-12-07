@@ -7,7 +7,18 @@ export default defineConfig({
     build: {
         rollupOptions: {
             input: {
-                main: resolve(__dirname, 'index.html'),       // add other pgs later
+                main: resolve(__dirname, 'index.html'),       // (for netlify build)
+                setPassword: resolve(__dirname, 'pages/set-password.html'),
+                privacy: resolve(__dirname, 'pages/privacy.html'),          // public, linked from google's oauth consent screen
+                dashboard: resolve(__dirname, 'pages/dashboard.html'),
+                jobs: resolve(__dirname, 'pages/jobs.html'),
+                customers: resolve(__dirname, 'pages/customers.html'),
+                customerDetails: resolve(__dirname, 'pages/customer-details.html'),
+                appointments: resolve(__dirname, 'pages/appointments.html'),
+                adminDashboard: resolve(__dirname, 'pages/admin/index.html'),
+                adminParts: resolve(__dirname, 'pages/admin/parts.html'),
+                adminReports: resolve(__dirname, 'pages/admin/reports.html'),
+                adminStaff: resolve(__dirname, 'pages/admin/staff.html'),
             },
         },
     },
