@@ -136,6 +136,17 @@ On a new project, the full schema already includes steps 2 to 4. They are safe t
 | `database/fake_data.sql` | sample parts, customers, vehicles, jobs, a sale and missed appointments. Run after the schema |
 | `database/appointments_demo_data.sql` | more customers and appointments around today's date. Run after `fake_data.sql` |
 
+## Google Calendar setup for staff
+
+Appointments sync to the shop calendar automatically. Staff only need these steps to view it in their own Google Calendar.
+
+1. Use a Google account with the same email as your staff account.
+2. Ask an admin to click **Sync calendar access** on the Staff management page if you haven't received a sharing email.
+3. Open the sharing email from Google and add the calendar.
+4. To get reminders, open Google Calendar on a computer, go to Settings, select the shop calendar and add event notifications. On your phone, make sure the calendar is ticked and notifications are allowed.
+
+The shop's phone should be signed in to the shop Google account (fredsautoelectrical@gmail.com) to receive the reminders set in the app.
+
 ## Edge functions and secrets
 
 All five are in `supabase/functions/`. Each one checks the caller's sign-in itself, so they run with `verify_jwt = false` (see `supabase/config.toml`).
