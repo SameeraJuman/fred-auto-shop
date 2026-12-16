@@ -15,6 +15,7 @@ export default defineConfig({
                 customers: resolve(__dirname, 'pages/customers.html'),
                 customerDetails: resolve(__dirname, 'pages/customer-details.html'),
                 appointments: resolve(__dirname, 'pages/appointments.html'),
+                guide: resolve(__dirname, 'pages/guide.html'),
                 adminDashboard: resolve(__dirname, 'pages/admin/index.html'),
                 adminParts: resolve(__dirname, 'pages/admin/parts.html'),
                 adminReports: resolve(__dirname, 'pages/admin/reports.html'),

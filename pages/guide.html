@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>User Guide - Fred's Auto Electrical</title>
+    <link rel="stylesheet" href="/src/css/main.css" />
+</head>
+<body class="md:pl-16">
+    <header id="topbar" class="sticky top-0 z-30 h-16 bg-surface/90 border-b border-line"></header>
+
+    <main data-page-loading class="mx-auto max-w-7xl p-6 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] xl:grid-cols-[13rem_minmax(0,1fr)_12rem] lg:gap-10">
+        <!-- topic list: a dropdown on small screens, a sidebar on large ones -->
+        <select id="guide-select" class="field mb-5 lg:hidden" aria-label="Guide topic"></select>
+        <nav id="guide-nav" aria-label="Guide topics" class="hidden lg:block sticky top-22 self-start max-h-[calc(100vh-7rem)] overflow-y-auto text-sm"></nav>
+
+        <article id="guide-article" class="min-w-0 max-w-2xl"></article>
+
+        <nav id="guide-toc" aria-label="On this page" class="hidden xl:block sticky top-22 self-start text-sm"></nav>
+    </main>
+
+    <script type="module" src="/src/js/guide/guide.js"></script>
+</body>
+</html>

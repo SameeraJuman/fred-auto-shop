@@ -20,6 +20,7 @@ const ICONS = {
     staff: "M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z",
     signOut:
         "M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z",
+    guide: "M11 18h2v-2h-2v2zm1-16C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-14c-2.21 0-4 1.79-4 4h2c0-1.1.9-2 2-2s2 .9 2 2c0 2-3 1.75-3 5h2c0-2.25 3-2.5 3-5 0-2.21-1.79-4-4-4z",
     menu: "M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z",
     close: "M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z",
 };
@@ -199,6 +200,11 @@ export function renderSidebar({ active, role = null, name = "", onSignOut } = {}
             <!-- logged in user, filled by updateSidebar() -->
             <div class="border-t border-line p-3 shrink-0">
                 <div data-sidebar-user class="flex items-center gap-3 px-2 py-2 rounded-lg bg-raised/60 md:px-0.5 md:group-hover/sidebar:px-2 md:group-focus-within/sidebar:px-2 transition-[padding] duration-200"></div>
+                <a target="_blank" rel="noopener" href="/pages/guide.html" title="User guide" ${active === "guide" ? 'aria-current="page"' : ""}
+                   class="mt-2 flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition ${active === "guide" ? "bg-accent text-neutral-950 font-semibold" : "text-muted hover:bg-raised hover:text-ink"}">
+                    ${icon("guide")}
+                    <span class="${FADE}">User guide</span>
+                </a>
                 <button type="button" data-sign-out title="Sign Out"
                         class="mt-2 w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-muted hover:bg-red-500/10 hover:text-red-400 transition cursor-pointer">
                     ${icon("signOut")}
