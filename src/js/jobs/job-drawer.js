@@ -343,8 +343,20 @@ function renderProblemCard() {
 function renderOverdueNote() {
     const note = $("jd-overdue-note");
     if (!note) return;
-    const show = draft.status === "overdue" && Boolean(draft.expected) && draft.expected >= todayIso();
-    note.classList.toggle("hidden", !show);
+
+    const expected = draft.expected;
+    let text = "";
+
+    // late date with a status that the database will flip back to overdue
+    if (["not_started", "in_progress"].includes(draft.status) && expected && expected < todayIso()) {
+        text = "The expected date has passed. Change it to today or later, or this job will go back to Overdue.";
+    // date moved forward but the status still says overdue
+    } else if (draft.status === "overdue" && expected && expected >= todayIso()) {
+        text = "This job is marked Overdue. Pick its current status at the top.";
+    }
+
+    note.textContent = text;
+    note.classList.toggle("hidden", !text);
 }
 
 function renderBody() {

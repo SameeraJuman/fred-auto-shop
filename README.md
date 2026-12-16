@@ -128,7 +128,6 @@ Run these in the Supabase SQL editor, in this order:
 
 On a new project, the full schema already includes steps 2 to 4. They are safe to run more than once, so running them anyway does no harm. On an older project, run whichever ones it's missing. Steps 5 and 6 are needed on every project, and both are also safe to run more than once.
 
-The mark-overdue job can be scheduled nightly with pg_cron. The command is in a comment in section 7 of the full schema.
 
 **Test data only. Never run these on the real shop database:**
 

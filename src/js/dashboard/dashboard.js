@@ -83,7 +83,7 @@ const emptyCard = (text) => `<p class="card p-6 text-center text-sm text-muted">
 // overdue if it's marked overdue, or the expected date has passed and it isn't finished
 function isOverdue(job) {
     if (job.status === "overdue") return true;
-    if (["delivered", "ready_for_pickup"].includes(job.status)) return false;
+    if (["delivered", "ready_for_pickup", "awaiting_parts"].includes(job.status)) return false;
     return Boolean(job.expected_completion_date && job.expected_completion_date < todayIso());
 }
 
