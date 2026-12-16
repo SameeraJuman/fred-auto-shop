@@ -301,10 +301,28 @@ CREATE POLICY parts_delete ON parts FOR DELETE TO authenticated
 
 -- ----------------------------------------------------------------------------
 -- section 7: overdue flagging
--- flags jobs whose expected completion date has passed
--- awaiting_parts jobs are left alone; remove the status filter if they should go overdue too
+-- not started and in progress jobs become overdue once the expected date passes
+-- awaiting parts jobs are left alone
 -- ----------------------------------------------------------------------------
-CREATE FUNCTION mark_overdue_jobs() RETURNS integer
+
+-- label a late job as soon as it is saved
+CREATE OR REPLACE FUNCTION flag_job_if_overdue() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.status IN ('not_started','in_progress')
+     AND NEW.expected_completion_date < (now() AT TIME ZONE 'America/Guyana')::date THEN
+    NEW.status := 'overdue';
+  END IF;
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS trg_flag_overdue ON jobs;
+CREATE TRIGGER trg_flag_overdue
+  BEFORE INSERT OR UPDATE OF status, expected_completion_date ON jobs
+  FOR EACH ROW EXECUTE FUNCTION flag_job_if_overdue();
+
+-- label jobs whose date passes overnight
+CREATE OR REPLACE FUNCTION mark_overdue_jobs() RETURNS integer
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
   n integer;
@@ -312,8 +330,7 @@ BEGIN
   UPDATE jobs
      SET status = 'overdue'
    WHERE status IN ('not_started','in_progress')
-     AND expected_completion_date IS NOT NULL
-     AND expected_completion_date < current_date;
+     AND expected_completion_date < (now() AT TIME ZONE 'America/Guyana')::date;
   GET DIAGNOSTICS n = ROW_COUNT;
   RETURN n;
 END $$;
@@ -321,10 +338,9 @@ END $$;
 -- only the database scheduler (and admins through rpc) should run it
 REVOKE ALL ON FUNCTION mark_overdue_jobs() FROM PUBLIC, anon;
 
--- schedule it nightly with pg_cron (enable the extension in supabase first):
---   create extension if not exists pg_cron;
---   select cron.schedule('mark-overdue-jobs', '5 4 * * *', $$select public.mark_overdue_jobs()$$);
--- 04:05 utc is 12:05 am in guyana
+-- run at midnight guyana time (04:00 utc)
+CREATE EXTENSION IF NOT EXISTS pg_cron;
+SELECT cron.schedule('mark-overdue-jobs', '0 4 * * *', $$select public.mark_overdue_jobs()$$);
 
 
 -- ----------------------------------------------------------------------------
