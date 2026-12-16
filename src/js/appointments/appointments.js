@@ -230,6 +230,11 @@ function renderPeriod() {
     $("period").textContent = text;
 }
 
+// completed, cancelled and missed can never be coming up, so the tabs don't apply to them
+function isClosedFilter() {
+    return Boolean(state.status) && !isOpenStatus(state.status);
+}
+
 // ---------- toggles, tabs and status filters ----------
 function renderControls() {
     document.querySelectorAll(".view-btn").forEach((btn) => {
@@ -261,7 +266,7 @@ function renderControls() {
         btn.setAttribute("aria-pressed", selected);
     });
 
-    $("tabs").classList.toggle("hidden", state.view !== "list");
+    $("tabs").classList.toggle("hidden", state.view !== "list" || isClosedFilter());
     $("appointment-list").classList.toggle("hidden", state.view !== "list");
     $("appointment-calendar").classList.toggle("hidden", state.view !== "calendar");
 }
@@ -286,9 +291,13 @@ function renderLegend() {
         <button type="button" data-status="" aria-pressed="${!state.status}"
             class="${base} ${state.status ? idle : "bg-accent/10 border-accent text-accent"}">All statuses (${counted.length})</button>`;
 
+    const inShownPeriod = state.appointments.filter(inPeriod);
+
     const statusChips = Object.entries(STATUS).map(([key, info]) => {
         const selected = state.status === key;
-        const count = counted.filter((a) => a.status === key).length;
+        // closed statuses ignore the tabs, open ones follow them
+        const source = isOpenStatus(key) ? counted : inShownPeriod;
+        const count = source.filter((a) => a.status === key).length;
         return `
             <button type="button" data-status="${key}" aria-pressed="${selected}"
                 class="${base} ${selected ? info.chip : idle}">
@@ -308,6 +317,8 @@ function listedAppointments() {
         if (state.status && a.status !== state.status) return false;
 
         const upcoming = isOpenStatus(a.status) && new Date(a.appointment_datetime) >= now;
+        // a closed status shows everything with that status, whichever tab was open
+        if (isClosedFilter()) return true;
         if (state.tab === "upcoming") return upcoming;
         if (state.tab === "past") return !upcoming;
         return true;
