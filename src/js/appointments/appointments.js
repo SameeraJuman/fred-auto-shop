@@ -197,7 +197,9 @@ function renderCounts() {
     const [start, end] = periodBounds();
     const containsToday = today >= start && today < end;
 
-    const open = state.appointments.filter((a) => inPeriod(a) && isOpenStatus(a.status)).length;
+    // count only open appointments that are still ahead, same as the coming up tab
+    const open = state.appointments.filter((a) =>
+        inPeriod(a) && isOpenStatus(a.status) && new Date(a.appointment_datetime) >= new Date()).length;
 
     let when;
     if (state.range === "day") {
@@ -209,7 +211,7 @@ function renderCounts() {
     }
 
     $("total-count").textContent = state.appointments.length;
-    $("range-count").textContent = `${open} scheduled ${when}`;
+    $("range-count").textContent = `${open} coming up ${when}`;
 }
 
 function renderPeriod() {
@@ -267,15 +269,34 @@ function renderControls() {
 function renderLegend() {
     // every chip keeps the same 1px border and padding whether it's selected or not,
     // only the colours change, so nothing moves when you click
-    $("legend").innerHTML = Object.entries(STATUS).map(([key, info]) => {
+    const base = "inline-flex items-center gap-2 px-2.5 py-1 rounded-md border text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer";
+    const idle = "bg-raised border-transparent text-ink/80 hover:text-ink hover:border-line-strong";
+    const now = new Date();
+
+    // count what's in the shown period, and in list view only what's in the selected tab
+    const counted = state.appointments.filter((a) => {
+        if (!inPeriod(a)) return false;
+        if (state.view !== "list" || state.tab === "all") return true;
+        const upcoming = isOpenStatus(a.status) && new Date(a.appointment_datetime) >= now;
+        return state.tab === "upcoming" ? upcoming : !upcoming;
+    });
+
+    // "all statuses" is selected when no status filter is set
+    const allChip = `
+        <button type="button" data-status="" aria-pressed="${!state.status}"
+            class="${base} ${state.status ? idle : "bg-accent/10 border-accent text-accent"}">All statuses (${counted.length})</button>`;
+
+    const statusChips = Object.entries(STATUS).map(([key, info]) => {
         const selected = state.status === key;
-        const look = selected ? info.chip : "bg-raised border-transparent text-ink/80 hover:text-ink hover:border-line-strong";
+        const count = counted.filter((a) => a.status === key).length;
         return `
             <button type="button" data-status="${key}" aria-pressed="${selected}"
-                class="inline-flex items-center gap-2 px-2.5 py-1 rounded-md border text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${look}">
-                <span class="size-2 rounded-full ${info.dot}"></span>${info.label}
+                class="${base} ${selected ? info.chip : idle}">
+                <span class="size-2 rounded-full ${info.dot}"></span>${info.label} (${count})
             </button>`;
     }).join("");
+
+    $("legend").innerHTML = allChip + statusChips;
 }
 
 // ---------- list view ----------
@@ -550,7 +571,9 @@ function setupEvents() {
     $("legend").addEventListener("click", (e) => {
         const btn = e.target.closest("[data-status]");
         if (!btn) return;
-        state.status = state.status === btn.dataset.status ? null : btn.dataset.status;
+        // the all chip has an empty value, which clears the filter
+        const key = btn.dataset.status || null;
+        state.status = state.status === key ? null : key;
         render();
     });
 
