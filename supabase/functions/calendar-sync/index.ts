@@ -158,6 +158,38 @@ Deno.serve(async (req) => {
     }
 
     const body = await req.json().catch(() => null);
+
+        // cancel appointments whose events were deleted in google calendar
+    if (body?.action === "pull") {
+      const since = new Date(Date.now() - 30 * 86400000).toISOString();
+      const { data: rows, error } = await admin
+        .from("appointments")
+        .select("appointment_id, google_event_id")
+        .in("status", ["scheduled", "rescheduled"])
+        .not("google_event_id", "is", null)
+        .gte("appointment_datetime", since);
+      if (error) return respond({ error: "Couldn't load appointments" }, 500);
+
+      const accessToken = await getAccessToken();
+      let count = 0;
+
+      for (const row of rows) {
+        const response = await calendarFetch(accessToken, `/events/${encodeURIComponent(row.google_event_id)}`, "GET");
+        // google still returns a deleted event, marked as cancelled
+        const event = response.ok ? await response.json() : null;
+        if (!response.ok) await response.body?.cancel();
+        if (response.status !== 410 && event?.status !== "cancelled") continue;
+
+        const { error: saveError } = await admin
+          .from("appointments")
+          .update({ status: "cancelled", google_event_id: null, sync_status: "synced" })
+          .eq("appointment_id", row.appointment_id);
+        if (!saveError) count++;
+      }
+
+      return respond({ success: true, cancelled: count });
+    }
+
     const appointmentId = body?.appointment_id;
     const action = body?.action;
 

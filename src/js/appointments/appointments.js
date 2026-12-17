@@ -661,6 +661,12 @@ function handleLinks() {
     if (params.size) history.replaceState(null, "", window.location.pathname);
 }
 
+// picks up events that were deleted in google calendar
+async function pullGoogleDeletions() {
+    const { data, error } = await supabase.functions.invoke("calendar-sync", { body: { action: "pull" } });
+    if (!error && data?.cancelled > 0) await loadAppointments();
+}
+
 async function init() {
     // draws the sidebar now (from the cached profile) and checks the login in the background
     const pageReady = initPage({ active: "appointments" });
@@ -704,6 +710,8 @@ async function init() {
     setupEvents();
     await loadAppointments(firstLoad);
     handleLinks();
+    pullGoogleDeletions();
 }
+
 
 init();
